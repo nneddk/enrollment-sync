@@ -5,9 +5,15 @@ declare(strict_types=1);
 namespace EnrolmentSync\Tests\Integration\Import;
 
 use EnrolmentSync\Config\DbConfig;
+use EnrolmentSync\Csv\CsvRecord;
 use EnrolmentSync\Db\ConnectionFactory;
 use EnrolmentSync\Db\Schema;
+use EnrolmentSync\Import\Action;
 use EnrolmentSync\Import\Applier;
+use EnrolmentSync\Import\EnrolmentWriter;
+use EnrolmentSync\Import\PlannedRow;
+use EnrolmentSync\Import\Reason;
+use EnrolmentSync\Import\Validator;
 use PDO;
 use PHPUnit\Framework\TestCase;
 
@@ -152,6 +158,63 @@ final class ApplierTest extends TestCase
             '2026-02-10 19:00:00+00',
             $this->pdo->query('SELECT source_updated_at FROM users')->fetchColumn(),
         );
+    }
+
+    public function testReimportingTheSameFileChangesNothing(): void
+    {
+        $applier = new Applier($this->pdo);
+        $applier->apply(self::SAMPLE);
+        $before = $this->snapshot();
+
+        $result = $applier->apply(self::SAMPLE);
+
+        self::assertSame(
+            ['create' => 0, 'update' => 0, 'unchanged' => 32, 'skip' => 2, 'conflict' => 2],
+            $result->counts,
+        );
+        // updated_at is the time of the writing transaction, so any write would change it.
+        self::assertSame($before, $this->snapshot());
+    }
+
+    public function testAnOlderFileDoesNotOverwriteNewerData(): void
+    {
+        $applier = new Applier($this->pdo);
+        $applier->apply($this->csv(['status' => 'suspended', 'source_updated_at' => '2026-02-11T08:00:00']));
+        $before = $this->snapshot();
+
+        $result = $applier->apply($this->csv(['first_name' => 'Anna']));
+
+        self::assertSame(1, $result->counts['skip']);
+        self::assertSame($before, $this->snapshot());
+    }
+
+    public function testTheUpsertItselfNeverWritesOlderData(): void
+    {
+        $applier = new Applier($this->pdo);
+        $applier->apply($this->csv(['source_updated_at' => '2026-02-11T08:00:00']));
+        $before = $this->snapshot();
+
+        // An out-of-date plan: an older row planned as an update. The SQL guard must still hold.
+        $values = [...self::ROW, 'status' => 'suspended'];
+        $row = Validator::validate(new CsvRecord(1, $values, array_values($values), null));
+        $writer = new EnrolmentWriter($this->pdo, batchSize: 10);
+        $writer->add(new PlannedRow($row, Action::Update, Reason::Ok, ['status'], winsName: true));
+        $writer->flush();
+
+        self::assertSame($before, $this->snapshot());
+    }
+
+    /**
+     * Every stored column of every user and enrolment, timestamps included.
+     *
+     * @return array<string, list<array<string, mixed>>>
+     */
+    private function snapshot(): array
+    {
+        return [
+            'users' => $this->pdo->query('SELECT * FROM users ORDER BY id')->fetchAll(),
+            'enrolments' => $this->pdo->query('SELECT * FROM enrolments ORDER BY id')->fetchAll(),
+        ];
     }
 
     /**
