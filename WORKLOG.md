@@ -65,7 +65,7 @@ and `DECISIONS.md`.
 | D13 | Enrolment identity | Email + course. Role is an updatable field; a newer file changing a role → `update`. | Resolved |
 | D14 | Required fields | All 9 brief columns required. `ends_at == starts_at` is valid. Extra columns (e.g. `notes`) ignored. | Resolved |
 | D15 | File format | Header required; columns matched by name (case-insensitive, any order, BOM stripped). Missing required column → whole file rejected. Delimiter detected from header (`,` `;` tab). Non-UTF-8 → converted from Windows-1252. | Resolved |
-| D16 | Malformed rows / line numbers | `line` = data record number (a multi-line quoted field is one row). Wrong column count → `missing_field`. Blank lines skipped but counted (line N = spreadsheet row N+1). | Resolved |
+| D16 | Malformed rows / line numbers | `line` = data record number (a multi-line quoted field is one row). More fields than the header, or too few to reach every required column → `missing_field`; a row that only stops before trailing non-required columns (e.g. an empty `notes`) is valid (**revised in Session 21**). Blank lines skipped but counted (line N = spreadsheet row N+1). | Resolved |
 | D17 | Row vs stored data | Older → `skip` / `stale_source`. Equal timestamp + different data → `update`. Same data → `unchanged`. | Resolved |
 | D18 | Reason for update/unchanged | `ok`. Changed fields shown in text output and UI, not JSON (shape is fixed). | Resolved |
 | D19 | rejects.csv contents | **Every row not applied: all `skip` and `conflict` rows**, including `duplicate_in_file` and `stale_source`. Original columns + `line`, `reason`, `problems`. | Resolved |

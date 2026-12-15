@@ -219,9 +219,11 @@ final readonly class CsvReader
             $values[$column] = $fields[$position] ?? '';
         }
 
-        // The validator reports a wrong field count as missing_field (D16).
+        // A record may stop before trailing columns that aren't required, such as an empty notes
+        // column that some exports leave out. One that stops before a required column, or has
+        // more fields than the header, is flagged; the validator reports it as missing_field (D16).
         $problem = null;
-        if (count($fields) !== count($this->columns)) {
+        if (count($fields) > count($this->columns) || count($fields) <= max($this->positions)) {
             $problem = sprintf('Expected %d fields, found %d', count($this->columns), count($fields));
         }
 

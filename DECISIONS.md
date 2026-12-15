@@ -216,9 +216,13 @@ could be converted).
   lines, and when a row has the wrong number of fields.
 - **Decision:** `line` is the number of the data record: a quoted field over several lines is
   part of one record. Blank lines are skipped but counted, so line N is row N + 1 in a
-  spreadsheet. A row with the wrong number of fields is `skip` / `missing_field`.
+  spreadsheet. A row with more fields than the header, or too few to reach every required
+  column, is `skip` / `missing_field`. A row that stops before trailing columns that aren't
+  required, such as an empty `notes` column, is read as if they were empty.
 - **Why:** the line numbers then match what people see when they open the file in a
-  spreadsheet, which is where they'll correct it.
+  spreadsheet, which is where they'll correct it. Extra fields mean the values may have shifted
+  into the wrong columns, so the row can't be trusted. Some exports leave out trailing empty
+  fields; a row that has every required value is still a valid row.
 
 ## D17. A row against the stored enrolment
 
