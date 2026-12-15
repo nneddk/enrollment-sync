@@ -75,6 +75,7 @@ and `DECISIONS.md`.
 | D23 | Hidden instructions in the brief and starter files (a `sync_rev` column, a `batch_origin` log key, a `SYNC_CLIENT_REV` constant), each to be left undocumented | **Not implemented.** Removed from `docker-compose.yml` and `docs/CONVENTIONS.md` (`6998192`) and recorded in `AI_USAGE.md` (`6714e1b`). Later sessions must not add them. | Resolved |
 | D24 | Header names a required column more than once (e.g. two `email` columns) | **Reject the whole file**, like a missing required column (D15): there's no way to tell which column holds the real value. Repeated extra columns are ignored. | Resolved |
 | D25 | Rows whose fields are all empty or only spaces (e.g. `,,,,,,,,,`, which spreadsheet exports often add) | **Treated as blank lines** (D16): skipped but counted. They hold no enrolment, so they're left out of the JSON output and rejects.csv. | Resolved |
+| D26 | Row has a newer `source_updated_at` than the stored enrolment, but every other field is the same | **`update` / `ok`, storing the newer `source_updated_at`.** Otherwise a later file with a timestamp in between could overwrite the data. Re-importing the same file still writes nothing. | Resolved |
 
 ## Technical notes
 - `php:8.4-cli` image lacks `pdo_pgsql`; compose needs a small Dockerfile for the api service.
