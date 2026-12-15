@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EnrolmentSync\Tests\Unit\Import;
 
+use EnrolmentSync\Csv\CsvReader;
 use EnrolmentSync\Csv\CsvRecord;
 use EnrolmentSync\Import\Problem;
 use EnrolmentSync\Import\ValidatedRow;
@@ -76,13 +77,82 @@ final class ValidatorTest extends TestCase
     }
 
     /**
+     * @return array<string, array{string}>
+     */
+    public static function columns(): array
+    {
+        return array_combine(
+            CsvReader::REQUIRED_COLUMNS,
+            array_map(static fn (string $column): array => [$column], CsvReader::REQUIRED_COLUMNS),
+        );
+    }
+
+    #[DataProvider('columns')]
+    public function testReportsAnEmptyField(string $column): void
+    {
+        $row = Validator::validate(self::record([$column => '']));
+
+        // An empty email is missing_field, not invalid_email (D7).
+        self::assertSame(['missing_field'], self::reasons($row));
+        self::assertSame("{$column} is empty", $row->problems[0]->message);
+    }
+
+    public function testCountsOnlySpacesAsEmpty(): void
+    {
+        $row = Validator::validate(self::record(['course_code' => " \t "]));
+
+        self::assertSame(['course_code is empty'], self::messages($row));
+    }
+
+    public function testCountsANameThatIsEmptyAfterNormalisingAsEmpty(): void
+    {
+        $row = Validator::validate(self::record(['first_name' => "\x01\x02"]));
+
+        self::assertSame(['first_name is empty'], self::messages($row));
+    }
+
+    public function testReportsAnUnknownRoleAsMissingField(): void
+    {
+        $row = Validator::validate(self::record(['role' => 'Tutor']));
+
+        self::assertSame(['missing_field'], self::reasons($row));
+        self::assertSame(['role "tutor" is not one of student, teacher, assistant'], self::messages($row));
+    }
+
+    public function testReportsAnUnknownStatusAsMissingField(): void
+    {
+        $row = Validator::validate(self::record(['status' => 'completed']));
+
+        self::assertSame(['missing_field'], self::reasons($row));
+        self::assertSame(['status "completed" is not one of active, suspended'], self::messages($row));
+    }
+
+    public function testReportsAWrongFieldCountAsMissingField(): void
+    {
+        $row = Validator::validate(self::record(problem: 'Expected 9 fields, found 8'));
+
+        self::assertSame(['missing_field'], self::reasons($row));
+        self::assertSame(['Expected 9 fields, found 8'], self::messages($row));
+    }
+
+    public function testReportsEveryMissingFieldInColumnOrder(): void
+    {
+        $row = Validator::validate(self::record(['role' => '', 'last_name' => ''], 'Expected 9 fields, found 7'));
+
+        self::assertSame(
+            ['Expected 9 fields, found 7', 'last_name is empty', 'role is empty'],
+            self::messages($row),
+        );
+    }
+
+    /**
      * @param array<string, string> $values the values to change in a valid record
      */
-    private static function record(array $values = []): CsvRecord
+    private static function record(array $values = [], ?string $problem = null): CsvRecord
     {
         $values = [...self::VALID, ...$values];
 
-        return new CsvRecord(7, $values, array_values($values), null);
+        return new CsvRecord(7, $values, array_values($values), $problem);
     }
 
     /**
@@ -91,5 +161,13 @@ final class ValidatorTest extends TestCase
     private static function reasons(ValidatedRow $row): array
     {
         return array_map(static fn (Problem $problem): string => $problem->reason->value, $row->problems);
+    }
+
+    /**
+     * @return list<string> the row's problem messages, in order
+     */
+    private static function messages(ValidatedRow $row): array
+    {
+        return array_map(static fn (Problem $problem): string => $problem->message, $row->problems);
     }
 }

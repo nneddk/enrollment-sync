@@ -10,4 +10,5 @@ namespace EnrolmentSync\Import;
 enum Reason: string
 {
     case InvalidEmail = 'invalid_email';
+    case MissingField = 'missing_field';
 }

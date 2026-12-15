@@ -13,9 +13,13 @@ use EnrolmentSync\Csv\CsvRecord;
  */
 final class Validator
 {
+    private const ROLES = ['student', 'teacher', 'assistant'];
+    private const STATUSES = ['active', 'suspended'];
+
     public static function validate(CsvRecord $record): ValidatedRow
     {
         // Normalising comes first, so " JANE@EXAMPLE.COM" is checked as "jane@example.com".
+        // The fields are in the brief's column order, which is the order problems are listed in.
         $values = $record->values;
         $fields = [
             'email' => Normaliser::email($values['email']),
@@ -23,10 +27,17 @@ final class Validator
             'last_name' => Normaliser::name($values['last_name']),
             'course_code' => Normaliser::courseCode($values['course_code']),
             'role' => Normaliser::role($values['role']),
+            'starts_at' => trim($values['starts_at']),
+            'ends_at' => trim($values['ends_at']),
             'status' => Normaliser::status($values['status']),
+            'source_updated_at' => trim($values['source_updated_at']),
         ];
 
-        $problems = self::checkEmail($fields['email']);
+        // The ... spread joins the lists, keeping the brief's order (D7).
+        $problems = [
+            ...self::checkEmail($fields['email']),
+            ...self::checkRequiredFields($record, $fields),
+        ];
 
         return new ValidatedRow(
             line: $record->line,
@@ -48,10 +59,51 @@ final class Validator
      */
     private static function checkEmail(string $email): array
     {
-        if (filter_var($email, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE) !== false) {
+        // An empty email is missing_field, not invalid_email (D7).
+        if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE) !== false) {
             return [];
         }
 
         return [new Problem(Reason::InvalidEmail, "email \"{$email}\" is not a valid address")];
+    }
+
+    /**
+     * Every column is required (D14). A wrong field count (D16) and a role or status that
+     * isn't one of the brief's (D2, D12) are reported as missing_field too.
+     *
+     * @param array<string, string> $fields the normalised values, by column name
+     * @return list<Problem>
+     */
+    private static function checkRequiredFields(CsvRecord $record, array $fields): array
+    {
+        $problems = [];
+        if ($record->problem !== null) {
+            $problems[] = new Problem(Reason::MissingField, $record->problem);
+        }
+        foreach ($fields as $column => $value) {
+            if ($value === '') {
+                $problems[] = new Problem(Reason::MissingField, "{$column} is empty");
+            }
+        }
+        // in_array() with true compares with ===, so no type juggling.
+        if ($fields['role'] !== '' && !in_array($fields['role'], self::ROLES, true)) {
+            $problems[] = self::notOneOf('role', $fields['role'], self::ROLES);
+        }
+        if ($fields['status'] !== '' && !in_array($fields['status'], self::STATUSES, true)) {
+            $problems[] = self::notOneOf('status', $fields['status'], self::STATUSES);
+        }
+
+        return $problems;
+    }
+
+    /**
+     * @param list<string> $allowed
+     */
+    private static function notOneOf(string $column, string $value, array $allowed): Problem
+    {
+        return new Problem(
+            Reason::MissingField,
+            "{$column} \"{$value}\" is not one of " . implode(', ', $allowed),
+        );
     }
 }
