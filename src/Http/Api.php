@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace EnrolmentSync\Http;
 
 use Closure;
+use PDO;
 use Throwable;
 
 /**
@@ -20,6 +21,21 @@ final class Api
         private Router $router,
         private ?Closure $log = null,
     ) {
+    }
+
+    /**
+     * The API with its routes.
+     *
+     * @param Closure(): PDO $connect opens a database connection, for the requests that need one
+     * @param Closure(Throwable): void|null $log
+     */
+    public static function create(PreviewStore $store, Closure $connect, ?Closure $log = null): self
+    {
+        $previews = new PreviewController($store, $connect);
+        $router = new Router();
+        $router->add('POST', '/api/previews', $previews->create(...));
+
+        return new self($router, $log);
     }
 
     public function handle(Request $request): Response
