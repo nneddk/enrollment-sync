@@ -26,6 +26,18 @@ final class Normaliser
     }
 
     /**
+     * Normalises a first or last name for display (D9). A name that ends up empty is
+     * reported as missing_field by the validator.
+     *
+     * @throws InvalidArgumentException if the value isn't valid UTF-8
+     */
+    public static function name(string $name): string
+    {
+        // Each run of whitespace (spaces, tabs, line breaks, non-breaking spaces) becomes one space.
+        return self::trim(self::replace('/\s+/u', ' ', $name));
+    }
+
+    /**
      * Trims and uppercases, so " cs101" and "CS101" are the same course (D12).
      *
      * @throws InvalidArgumentException if the value isn't valid UTF-8

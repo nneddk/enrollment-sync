@@ -38,6 +38,28 @@ final class NormaliserTest extends TestCase
     /**
      * @return array<string, array{string, string}>
      */
+    public static function namesWithExtraWhitespace(): array
+    {
+        return [
+            'spaces around' => ['  Jane ', 'Jane'],
+            'double space' => ['Mary  Ann', 'Mary Ann'],
+            'tab' => ["Mary\tAnn", 'Mary Ann'],
+            // A quoted CSV field can span lines.
+            'line break' => ["Mary\r\nAnn", 'Mary Ann'],
+            'non-breaking space' => ["Mary\u{00A0}Ann\u{00A0}", 'Mary Ann'],
+            'ends up empty' => [" \t ", ''],
+        ];
+    }
+
+    #[DataProvider('namesWithExtraWhitespace')]
+    public function testTrimsNamesAndCollapsesWhitespace(string $raw, string $expected): void
+    {
+        self::assertSame($expected, Normaliser::name($raw));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
     public static function courseCodes(): array
     {
         return [
