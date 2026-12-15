@@ -363,3 +363,30 @@ _Record each time AI output was wrong and how it was caught._
   - The web service keeps `node_modules` in a volume of its own. Otherwise `npm ci` in the Linux container would write Linux builds of native packages into the host's checkout, and rewrite that folder on every start. With the services up, the web tests run with `docker compose run --rm web npm test`.
 - **Status**: ticked `docker compose up` starting everything: db, api and web.
 - **Commits**: `fd982f5` to `b8ec215` on branch `part-12-web-scaffold`, merged into the session branch.
+
+### 2026-12-15 — Session 18: Part 13, upload and preview screen
+- **AI** wrote all of Part 13 and its tests (10 new web tests, 21 in total; the PHP suite is unchanged at 301):
+  - `web/src/UploadForm.tsx`: a file input and a Preview button, which says "Checking the file…" and is disabled while the file uploads. The API's error, such as a missing column, is shown under it.
+  - `web/src/PreviewPanel.tsx`:
+    - The file name and row count, and a note that nothing has been written yet.
+    - The count of each action, as buttons: clicking one shows the rows with that action.
+    - Action and reason dropdowns, each option with its count. Any filter change goes back to page 1; a count button also clears the reason.
+    - The rows table: line, action, reason, email, name, course, role, status and details. For an update, details lists the changed fields (D18); for a row that failed validation, every problem (D7).
+    - Previous and Next, with "Page N of M (K rows)".
+    - A loading message while rows load, and the API's error if they can't.
+  - `web/src/App.tsx` shows the form, and the panel once a preview exists. A new upload gets a fresh panel, so its filters start empty.
+  - `web/src/index.css`: plain and minimal (user decision): readable defaults, a bordered table, bold for the selected count, red for errors.
+  - Tests (`web/src/App.test.tsx`, Vitest with Testing Library and jsdom, `fetch` mocked):
+    - the upload and the rows request that follows;
+    - the checking state, and the error of a refused file;
+    - a count click, and both dropdowns, each asking the API for the right parameters;
+    - a filter change going back to page 1, and paging both ways;
+    - the changed fields and problems shown;
+    - the empty, loading and error states;
+    - only the answer to the latest filters shown, even when an older answer arrives last. Checked by removing the guard: the test then fails.
+- **Checked by hand in a browser** (Playwright against the compose services, with the sample): the counts, the skip filter with its problems, and the reason filter's two conflict rows all show as expected, with no console errors.
+- **Choices not spelled out in the plan**:
+  - Dates aren't in the table, to keep it narrow; the API returns them.
+  - Testing Library's `jest-dom` matchers and `user-event` aren't on the approved list, so the tests use plain assertions and `fireEvent`.
+- **Status**: nothing ticked yet. The web UI and the UI tests are complete after Part 14.
+- **Commits**: `4204ea6` to `fb9ad39` on branch `part-13-upload-preview`, merged into the session branch.
