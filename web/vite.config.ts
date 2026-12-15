@@ -16,5 +16,9 @@ export default defineConfig(({ mode }) => {
         '/api': env.API_PROXY_TARGET || 'http://localhost:8080',
       },
     },
+    test: {
+      // A browser-like DOM for the component tests.
+      environment: 'jsdom',
+    },
   }
 })
