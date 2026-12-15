@@ -233,6 +233,24 @@ final class ValidatorTest extends TestCase
         self::assertSame(['invalid_email', 'missing_field', 'bad_date'], self::reasons($row));
     }
 
+    public function testRejectsOnlyRows5And10OfTheSampleFile(): void
+    {
+        $reader = CsvReader::open(dirname(__DIR__, 3) . '/sample/enrolments_sample.csv');
+
+        $invalid = [];
+        foreach ($reader->records() as $record) {
+            $row = Validator::validate($record);
+            if (!$row->isValid()) {
+                $invalid[$row->line] = self::messages($row);
+            }
+        }
+
+        self::assertSame([
+            5 => ['email "john@example.com@example.com" is not a valid address'],
+            10 => ['last_name is empty'],
+        ], $invalid);
+    }
+
     /**
      * @param array<string, string> $values the values to change in a valid record
      */
