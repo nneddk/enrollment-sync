@@ -145,6 +145,47 @@ final class ValidatorTest extends TestCase
         );
     }
 
+    public function testConvertsTheDatesToUtc(): void
+    {
+        $row = Validator::validate(self::record());
+
+        // March and November are daylight saving time (+13:00); February too.
+        self::assertSame('2026-03-01T20:00:00Z', $row->startsAt->format('Y-m-d\TH:i:s\Z'));
+        self::assertSame('2026-11-02T04:00:00Z', $row->endsAt->format('Y-m-d\TH:i:s\Z'));
+        self::assertSame('2026-02-01T19:00:00Z', $row->sourceUpdatedAt->format('Y-m-d\TH:i:s\Z'));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function badDates(): array
+    {
+        return [
+            'no such day in starts_at' => ['starts_at', '2026-02-30'],
+            'offset in ends_at' => ['ends_at', '2026-11-02T17:00:00+13:00'],
+            // The clocks skipped from 02:00 to 03:00 that night (D5a).
+            'skipped time in source_updated_at' => ['source_updated_at', '2026-09-27T02:30:00'],
+            'day first' => ['starts_at', '02/03/2026'],
+        ];
+    }
+
+    #[DataProvider('badDates')]
+    public function testReportsADateThatCannotBeRead(string $column, string $value): void
+    {
+        $row = Validator::validate(self::record([$column => $value]));
+
+        self::assertSame(['bad_date'], self::reasons($row));
+        self::assertSame(
+            ["{$column} \"{$value}\" is not a valid Pacific/Auckland date and time"],
+            self::messages($row),
+        );
+    }
+
+    public function testLeavesABadDateNull(): void
+    {
+        self::assertNull(Validator::validate(self::record(['ends_at' => '2026-02-30']))->endsAt);
+    }
+
     /**
      * @param array<string, string> $values the values to change in a valid record
      */

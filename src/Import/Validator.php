@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EnrolmentSync\Import;
 
+use DateTimeImmutable;
 use EnrolmentSync\Csv\CsvRecord;
 
 /**
@@ -15,6 +16,7 @@ final class Validator
 {
     private const ROLES = ['student', 'teacher', 'assistant'];
     private const STATUSES = ['active', 'suspended'];
+    private const DATE_COLUMNS = ['starts_at', 'ends_at', 'source_updated_at'];
 
     public static function validate(CsvRecord $record): ValidatedRow
     {
@@ -33,10 +35,17 @@ final class Validator
             'source_updated_at' => trim($values['source_updated_at']),
         ];
 
+        // Local Pacific/Auckland time to UTC; null if empty or not a valid date (D8).
+        $dates = [];
+        foreach (self::DATE_COLUMNS as $column) {
+            $dates[$column] = $fields[$column] === '' ? null : AucklandTime::toUtc($fields[$column]);
+        }
+
         // The ... spread joins the lists, keeping the brief's order (D7).
         $problems = [
             ...self::checkEmail($fields['email']),
             ...self::checkRequiredFields($record, $fields),
+            ...self::checkDates($fields, $dates),
         ];
 
         return new ValidatedRow(
@@ -47,6 +56,9 @@ final class Validator
             courseCode: $fields['course_code'],
             role: $fields['role'],
             status: $fields['status'],
+            startsAt: $dates['starts_at'],
+            endsAt: $dates['ends_at'],
+            sourceUpdatedAt: $dates['source_updated_at'],
             problems: $problems,
         );
     }
@@ -91,6 +103,28 @@ final class Validator
         }
         if ($fields['status'] !== '' && !in_array($fields['status'], self::STATUSES, true)) {
             $problems[] = self::notOneOf('status', $fields['status'], self::STATUSES);
+        }
+
+        return $problems;
+    }
+
+    /**
+     * A date that is there but can't be read is bad_date. An empty one is already missing_field.
+     *
+     * @param array<string, string> $fields
+     * @param array<string, ?DateTimeImmutable> $dates
+     * @return list<Problem>
+     */
+    private static function checkDates(array $fields, array $dates): array
+    {
+        $problems = [];
+        foreach ($dates as $column => $date) {
+            if ($date === null && $fields[$column] !== '') {
+                $problems[] = new Problem(
+                    Reason::BadDate,
+                    "{$column} \"{$fields[$column]}\" is not a valid Pacific/Auckland date and time",
+                );
+            }
         }
 
         return $problems;

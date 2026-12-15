@@ -11,4 +11,5 @@ enum Reason: string
 {
     case InvalidEmail = 'invalid_email';
     case MissingField = 'missing_field';
+    case BadDate = 'bad_date';
 }
