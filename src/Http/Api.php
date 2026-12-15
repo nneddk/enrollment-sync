@@ -36,6 +36,7 @@ final class Api
         $router->add('POST', '/api/previews', $previews->create(...));
         $router->add('GET', '/api/previews/{id}/rows', $previews->rows(...));
         $router->add('POST', '/api/previews/{id}/apply', $previews->apply(...));
+        $router->add('GET', '/api/previews/{id}/rejects.csv', $previews->rejects(...));
 
         return new self($router, $log);
     }

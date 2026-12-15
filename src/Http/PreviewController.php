@@ -151,6 +151,47 @@ final class PreviewController
     }
 
     /**
+     * GET /api/previews/{id}/rejects.csv: every row the import doesn't apply, all skips and
+     * conflicts (D19). Each has line, reason and problems, then its fields exactly as uploaded,
+     * so the file can be corrected and imported again: the importer ignores the extra columns.
+     */
+    public function rejects(Request $request, string $id): Response
+    {
+        $this->store->readMeta($id);
+        $reader = CsvReader::open($this->store->path($id, PreviewStore::UPLOAD));
+        $rowsPath = $this->store->path($id, PreviewStore::ROWS);
+
+        return new Response(
+            200,
+            [
+                'Content-Type' => 'text/csv; charset=utf-8',
+                'Content-Disposition' => 'attachment; filename="rejects.csv"',
+            ],
+            static function ($output) use ($reader, $rowsPath): void {
+                $write = static fn (array $fields) => fputcsv($output, $fields, ',', '"', '', "\r\n");
+                // A byte-order mark, so spreadsheet programs read the file as UTF-8.
+                fwrite($output, "\xEF\xBB\xBF");
+                // The three new columns come first: a record with too many or too few fields
+                // can't push them out of place.
+                $write(['line', 'reason', 'problems', ...$reader->columns]);
+
+                // The stored file and its rows have one entry per record, in the same order.
+                $rows = PreviewRows::read($rowsPath);
+                foreach ($reader->records() as $record) {
+                    $row = $rows->current();
+                    $rows->next();
+                    if ($row['line'] !== $record->line) {
+                        throw new RuntimeException("Preview rows out of step with the file at line {$record->line}.");
+                    }
+                    if (in_array($row['action'], [Action::Skip->value, Action::Conflict->value], true)) {
+                        $write([$row['line'], $row['reason'], implode('; ', $row['problems']), ...$record->raw]);
+                    }
+                }
+            },
+        );
+    }
+
+    /**
      * @param class-string<BackedEnum> $enum the values the filter accepts
      * @throws HttpException 400 if the value isn't one of them
      */

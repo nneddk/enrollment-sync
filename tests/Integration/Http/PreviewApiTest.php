@@ -322,6 +322,76 @@ final class PreviewApiTest extends TestCase
         self::assertSame(404, $response->status);
     }
 
+    public function testListsEverySkipAndConflictInRejectsCsv(): void
+    {
+        $id = $this->json($this->upload(self::SAMPLE))['id'];
+
+        $response = $this->get("/api/previews/{$id}/rejects.csv");
+
+        self::assertSame(200, $response->status);
+        self::assertSame([
+            'Content-Type' => 'text/csv; charset=utf-8',
+            'Content-Disposition' => 'attachment; filename="rejects.csv"',
+        ], $response->headers);
+        self::assertSame(
+            "\xEF\xBB\xBFline,reason,problems,email,first_name,last_name,course_code,role,starts_at,ends_at,status,"
+            . "source_updated_at,notes\r\n"
+            . '5,invalid_email,"email ""john@example.com@example.com"" is not a valid address",'
+            . "john@example.com@example.com,Mei,Doe,MATH200,assistant,2026-03-27T09:00:00,2026-11-27T17:00:00,active,"
+            . "2026-02-27T08:00:00,\r\n"
+            . '10,missing_field,"last_name is empty",'
+            . "user10@example.com,Omar,,BIO150,teacher,2026-03-16T09:00:00,2026-11-16T17:00:00,suspended,"
+            . "2026-02-16T08:00:00,\r\n"
+            . "15,role_conflict_in_file,,"
+            . "user15@example.com,John,Doe,ENG120,assistant,2026-03-14T09:00:00,2026-11-14T17:00:00,suspended,"
+            . "2026-02-14T08:00:00,\r\n"
+            . "16,role_conflict_in_file,,"
+            . "USER15@EXAMPLE.COM,Wiremu,Garcia,ENG120,teacher,2026-03-11T09:00:00,2026-11-11T17:00:00,active,"
+            . "2026-02-11T08:00:00,\r\n",
+            $this->body($response),
+        );
+    }
+
+    public function testRejectsCsvKeepsTheFieldsOfARecordWithTheWrongFieldCount(): void
+    {
+        $id = $this->json($this->upload($this->csv(
+            'ana@example.com,Ana,Lee,CS101,student,2026-03-02,2026-11-02,active',
+            'ben@example.com,Ben,Hall,CS101,student,2026-03-02,2026-11-02,active,2026-02-02,extra',
+        )))['id'];
+
+        $lines = explode("\r\n", $this->body($this->get("/api/previews/{$id}/rejects.csv")));
+
+        self::assertSame(
+            '1,missing_field,"Expected 9 fields, found 8; source_updated_at is empty",'
+            . 'ana@example.com,Ana,Lee,CS101,student,2026-03-02,2026-11-02,active',
+            $lines[1],
+        );
+        self::assertSame(
+            '2,missing_field,"Expected 9 fields, found 10",'
+            . 'ben@example.com,Ben,Hall,CS101,student,2026-03-02,2026-11-02,active,2026-02-02,extra',
+            $lines[2],
+        );
+    }
+
+    public function testRejectsCsvOfAnUnknownPreviewIsNotFound(): void
+    {
+        self::assertSame(404, $this->get('/api/previews/' . str_repeat('b', 32) . '/rejects.csv')->status);
+    }
+
+    /**
+     * The body of a response, streamed or not.
+     */
+    private function body(Response $response): string
+    {
+        if (is_string($response->body)) {
+            return $response->body;
+        }
+        $stream = fopen('php://memory', 'w+');
+        ($response->body)($stream);
+
+        return stream_get_contents($stream, offset: 0);
+    }
+
     private function apply(string $id, string $body): Response
     {
         return $this->api->handle(new Request('POST', "/api/previews/{$id}/apply", body: $body));
