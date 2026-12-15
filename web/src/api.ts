@@ -85,6 +85,11 @@ export class ApiError extends Error {
   }
 }
 
+/** A message for the user about any error a call can throw. */
+export function messageOf(error: unknown): string {
+  return error instanceof ApiError ? error.message : 'Something went wrong. Try again.'
+}
+
 /** The status the API answers with when a file's plan has changed since its preview (D20). */
 export const PLAN_CHANGED = 409
 
