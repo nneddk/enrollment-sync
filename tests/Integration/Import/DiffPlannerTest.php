@@ -201,6 +201,39 @@ final class DiffPlannerTest extends TestCase
         ], self::actions($sink->rows));
     }
 
+    public function testGivesTheSamePlanTheSameHash(): void
+    {
+        $planner = new DiffPlanner($this->pdo);
+
+        $hash = $planner->plan(self::SAMPLE, $this->collectingSink());
+
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $hash);
+        self::assertSame($hash, $planner->plan(self::SAMPLE, $this->collectingSink()));
+    }
+
+    public function testChangesTheHashWhenARowsActionChanges(): void
+    {
+        $planner = new DiffPlanner($this->pdo);
+        $file = $this->csv([]);
+        $before = $planner->plan($file, $this->collectingSink());
+
+        // Row 1 goes from create to unchanged.
+        $this->seed([]);
+
+        self::assertNotSame($before, $planner->plan($file, $this->collectingSink()));
+    }
+
+    public function testChangesTheHashWhenTheFileChanges(): void
+    {
+        $planner = new DiffPlanner($this->pdo);
+
+        // The same actions and reasons, from different bytes.
+        $first = $planner->plan($this->csv(['first_name' => 'Ana']), $this->collectingSink());
+        $second = $planner->plan($this->csv(['first_name' => 'ANA']), $this->collectingSink());
+
+        self::assertNotSame($first, $second);
+    }
+
     /**
      * @return array<int, PlannedRow> keyed by line
      */

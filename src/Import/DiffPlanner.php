@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use EnrolmentSync\Csv\CsvException;
 use EnrolmentSync\Csv\CsvReader;
 use Generator;
+use HashContext;
 use PDO;
 use PDOException;
 
@@ -30,32 +31,40 @@ final class DiffPlanner
     }
 
     /**
+     * @return string the plan hash: SHA-256 of the file's own hash and every row's line, action
+     *                and reason. Apply plans again and compares it, so it refuses if the file or
+     *                the database changed the plan since the preview (D20).
      * @throws CsvException if the file can't be read or its header is unusable
      * @throws PDOException if the database can't be read
      */
-    public function plan(string $path, PlanSink $sink): void
+    public function plan(string $path, PlanSink $sink): string
     {
         $reader = CsvReader::open($path);
         $classifier = InFileClassifier::scan(self::validatedRows($reader));
+
+        $hash = hash_init('sha256');
+        hash_update($hash, hash_file('sha256', $path));
 
         // One query per batch instead of one per row, while only a batch of rows is in memory.
         $batch = [];
         foreach (self::validatedRows($reader) as $row) {
             $batch[] = $row;
             if (count($batch) === $this->batchSize) {
-                $this->planBatch($batch, $classifier, $sink);
+                $this->planBatch($batch, $classifier, $sink, $hash);
                 $batch = [];
             }
         }
         if ($batch !== []) {
-            $this->planBatch($batch, $classifier, $sink);
+            $this->planBatch($batch, $classifier, $sink, $hash);
         }
+
+        return hash_final($hash);
     }
 
     /**
      * @param list<ValidatedRow> $batch
      */
-    private function planBatch(array $batch, InFileClassifier $classifier, PlanSink $sink): void
+    private function planBatch(array $batch, InFileClassifier $classifier, PlanSink $sink, HashContext $hash): void
     {
         $passed = array_filter(
             $batch,
@@ -69,18 +78,19 @@ final class DiffPlanner
 
         foreach ($batch as $row) {
             $outcome = $classifier->outcome($row->line);
-            if (!$outcome->passed()) {
-                $sink->add(self::classify($row, $outcome));
-                continue;
-            }
             // The batch can hold other rows with the winner's email: only the winner gets the user.
             $winsName = $outcome === InFileOutcome::WinsName;
-            $sink->add(self::compare(
-                $row,
-                $winsName,
-                $enrolments["{$row->email}\0{$row->courseCode}"] ?? null,
-                $winsName ? ($users[$row->email] ?? null) : null,
-            ));
+            $planned = $outcome->passed()
+                ? self::compare(
+                    $row,
+                    $winsName,
+                    $enrolments["{$row->email}\0{$row->courseCode}"] ?? null,
+                    $winsName ? ($users[$row->email] ?? null) : null,
+                )
+                : self::classify($row, $outcome);
+
+            hash_update($hash, "{$row->line} {$planned->action->value} {$planned->reason->value}\n");
+            $sink->add($planned);
         }
     }
 
