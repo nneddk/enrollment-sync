@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EnrolmentSync\Http;
+
+use Closure;
+use Throwable;
+
+/**
+ * Handles a request and turns every error into a JSON response. An unexpected error is logged on
+ * the server, and the client gets a general message: no stack trace, no database details.
+ */
+final class Api
+{
+    /**
+     * @param Closure(Throwable): void|null $log defaults to PHP's error log
+     */
+    public function __construct(
+        private Router $router,
+        private ?Closure $log = null,
+    ) {
+    }
+
+    public function handle(Request $request): Response
+    {
+        try {
+            return $this->router->dispatch($request);
+        } catch (HttpException $e) {
+            return Response::error($e->status, $e->getMessage(), $e->headers);
+        } catch (Throwable $e) {
+            ($this->log ?? static fn (Throwable $e) => error_log((string) $e))($e);
+
+            return Response::error(500, 'Something went wrong on the server.');
+        }
+    }
+}
