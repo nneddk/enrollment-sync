@@ -35,7 +35,7 @@ final class DbConfigTest extends TestCase
         unset($env['DB_HOST']);
 
         $this->expectException(ConfigException::class);
-        $this->expectExceptionMessage('Missing required environment variable(s): DB_HOST');
+        $this->expectExceptionMessageIsOrContains('Missing required environment variable(s): DB_HOST');
 
         DbConfig::fromEnvironment($env);
     }
@@ -45,7 +45,7 @@ final class DbConfigTest extends TestCase
         $env = ['DB_PASSWORD' => ''] + self::VALID_ENV;
 
         $this->expectException(ConfigException::class);
-        $this->expectExceptionMessage('Missing required environment variable(s): DB_PASSWORD');
+        $this->expectExceptionMessageIsOrContains('Missing required environment variable(s): DB_PASSWORD');
 
         DbConfig::fromEnvironment($env);
     }
@@ -53,7 +53,7 @@ final class DbConfigTest extends TestCase
     public function testListsEveryMissingVariableAtOnce(): void
     {
         $this->expectException(ConfigException::class);
-        $this->expectExceptionMessage(
+        $this->expectExceptionMessageIsOrContains(
             'Missing required environment variable(s): DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD',
         );
 
@@ -65,7 +65,7 @@ final class DbConfigTest extends TestCase
         $env = ['DB_PORT' => 'abc'] + self::VALID_ENV;
 
         $this->expectException(ConfigException::class);
-        $this->expectExceptionMessage('DB_PORT must be a whole number from 1 to 65535, got "abc"');
+        $this->expectExceptionMessageIsOrContains('DB_PORT must be a whole number from 1 to 65535, got "abc"');
 
         DbConfig::fromEnvironment($env);
     }

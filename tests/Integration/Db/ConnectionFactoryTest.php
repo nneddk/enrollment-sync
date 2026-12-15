@@ -41,7 +41,7 @@ final class ConnectionFactoryTest extends TestCase
         $env = ['DB_PASSWORD' => 'wrong-password'] + getenv();
 
         $this->expectException(PDOException::class);
-        $this->expectExceptionMessage('password authentication failed');
+        $this->expectExceptionMessageIsOrContains('password authentication failed');
 
         ConnectionFactory::create(DbConfig::fromEnvironment($env));
     }
