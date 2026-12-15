@@ -11,6 +11,7 @@ import {
   type RowFilters,
   type RowsPage,
 } from './api.ts'
+import ApplyPanel from './ApplyPanel.tsx'
 
 interface Props {
   preview: Preview
@@ -53,7 +54,8 @@ function PreviewPanel({ preview }: Props) {
   return (
     <section className="preview">
       <h2>Preview of {preview.fileName}</h2>
-      <p>{preview.total} rows. Nothing has been written to the database yet.</p>
+      <p>{preview.total} rows.</p>
+      <ApplyPanel preview={preview} />
 
       <ul className="summary" aria-label="Rows by action">
         <li>

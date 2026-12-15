@@ -95,6 +95,7 @@ describe('upload', () => {
     expect(screen.getByRole('button', { name: 'skip 2' })).toBeDefined()
     expect(await screen.findByText('user2@example.com')).toBeDefined()
     expect(screen.getByText('Page 1 of 1 (2 rows)')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Apply import' })).toBeDefined()
   })
 
   it('shows that the file is being checked, then the error if the API refuses it', async () => {
