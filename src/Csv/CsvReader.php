@@ -27,6 +27,9 @@ final readonly class CsvReader
         'source_updated_at',
     ];
 
+    /** The UTF-8 byte-order mark, which some editors write at the very start of a file. */
+    private const BOM = "\xEF\xBB\xBF";
+
     private const ENCLOSURE = '"';
 
     /**
@@ -59,8 +62,13 @@ final readonly class CsvReader
         $line = fgets($handle);
         fclose($handle);
 
-        // fgets() returns false for an empty file. The line ending isn't part of the header.
-        $line = rtrim($line === false ? '' : $line, "\r\n");
+        // fgets() returns false for an empty file. Neither the byte-order mark nor the
+        // line ending is part of the header (D15).
+        $line = $line === false ? '' : $line;
+        if (str_starts_with($line, self::BOM)) {
+            $line = substr($line, strlen(self::BOM));
+        }
+        $line = rtrim($line, "\r\n");
         if (trim($line) === '') {
             throw new CsvException("The file has no header row: {$path}");
         }

@@ -89,6 +89,15 @@ final class CsvReaderTest extends TestCase
         self::assertSame('VIP', $records[0]->raw[1]);
     }
 
+    public function testIgnoresAByteOrderMark(): void
+    {
+        $reader = CsvReader::open($this->csvFile("\xEF\xBB\xBF" . self::HEADER . "\n" . self::ROW . "\n"));
+        $records = iterator_to_array($reader->records(), false);
+
+        self::assertSame('email', $reader->columns[0]);
+        self::assertSame('jane@example.com', $records[0]->values['email']);
+    }
+
     public function testRejectsAFileWithoutARequiredColumn(): void
     {
         $this->expectException(CsvException::class);
