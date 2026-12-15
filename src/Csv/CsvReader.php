@@ -30,6 +30,9 @@ final readonly class CsvReader
     /** The UTF-8 byte-order mark, which some editors write at the very start of a file. */
     private const BOM = "\xEF\xBB\xBF";
 
+    /** The delimiters different exporting systems use, comma first (D15). */
+    private const DELIMITERS = [',', ';', "\t"];
+
     private const ENCLOSURE = '"';
 
     /**
@@ -73,7 +76,7 @@ final readonly class CsvReader
             throw new CsvException("The file has no header row: {$path}");
         }
 
-        $delimiter = ',';
+        $delimiter = self::detectDelimiter($line);
         $columns = str_getcsv($line, $delimiter, self::ENCLOSURE, self::ESCAPE);
 
         return new self($path, $delimiter, $columns, self::locateRequiredColumns($columns));
@@ -117,6 +120,23 @@ final readonly class CsvReader
         }
 
         return $handle;
+    }
+
+    /**
+     * Picks the delimiter that appears most often in the header line (D15). Column names
+     * don't contain delimiters, so the count is reliable. On a tie the earlier one in
+     * DELIMITERS wins, so a header with none of them is read as comma-separated.
+     */
+    private static function detectDelimiter(string $headerLine): string
+    {
+        $best = self::DELIMITERS[0];
+        foreach (self::DELIMITERS as $delimiter) {
+            if (substr_count($headerLine, $delimiter) > substr_count($headerLine, $best)) {
+                $best = $delimiter;
+            }
+        }
+
+        return $best;
     }
 
     /**

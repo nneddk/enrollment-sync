@@ -89,6 +89,34 @@ final class CsvReaderTest extends TestCase
         self::assertSame('VIP', $records[0]->raw[1]);
     }
 
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function delimiters(): array
+    {
+        return ['comma' => [','], 'semicolon' => [';'], 'tab' => ["\t"]];
+    }
+
+    #[DataProvider('delimiters')]
+    public function testDetectsTheDelimiterFromTheHeader(string $delimiter): void
+    {
+        $records = $this->readCsv(
+            str_replace(',', $delimiter, self::HEADER) . "\n" . str_replace(',', $delimiter, self::ROW) . "\n",
+        );
+
+        self::assertSame('jane@example.com', $records[0]->values['email']);
+        self::assertSame('2026-02-02T08:00:00', $records[0]->values['source_updated_at']);
+    }
+
+    public function testACommaIsOrdinaryTextInASemicolonFile(): void
+    {
+        $row = str_replace([',', 'Doe'], [';', 'Doe, Jr'], self::ROW);
+        $records = $this->readCsv(str_replace(',', ';', self::HEADER) . "\n" . $row . "\n");
+
+        self::assertSame('Doe, Jr', $records[0]->values['last_name']);
+        self::assertSame('CS101', $records[0]->values['course_code']);
+    }
+
     public function testIgnoresAByteOrderMark(): void
     {
         $reader = CsvReader::open($this->csvFile("\xEF\xBB\xBF" . self::HEADER . "\n" . self::ROW . "\n"));
