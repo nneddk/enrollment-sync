@@ -1,0 +1,28 @@
+{
+    "name": "enrolment-sync/enrolment-sync",
+    "description": "Imports enrolment CSV exports into PostgreSQL.",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.4",
+        "ext-intl": "*",
+        "ext-pdo_pgsql": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "EnrolmentSync\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "EnrolmentSync\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^13.5",
+        "squizlabs/php_codesniffer": "^4.0"
+    }
+}
