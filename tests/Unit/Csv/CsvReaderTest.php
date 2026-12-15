@@ -176,6 +176,23 @@ final class CsvReaderTest extends TestCase
         CsvReader::open(sys_get_temp_dir());
     }
 
+    public function testRejectsAFileWithoutReadPermission(): void
+    {
+        // Root can read any file, so this needs a non-root user. The cache moves to /tmp
+        // because www-data can't write to .phpunit.cache:
+        // docker compose run --rm --user www-data api vendor/bin/phpunit --cache-directory /tmp/phpunit
+        if (posix_geteuid() === 0) {
+            self::markTestSkipped('Running as root, which can read any file.');
+        }
+        $path = $this->csvFile(self::HEADER . "\n" . self::ROW . "\n");
+        chmod($path, 0o000);
+
+        $this->expectException(CsvException::class);
+        $this->expectExceptionMessageIsOrContains("File can't be read: {$path}");
+
+        CsvReader::open($path);
+    }
+
     public function testAMultiLineQuotedFieldIsOneRecord(): void
     {
         $multiLine = str_replace(',Jane,', ",\"Mary\nAnn\",", self::ROW);
