@@ -156,7 +156,8 @@ _Record each time AI output was wrong and how it was caught._
   - `fgetcsv()` and `str_getcsv()` get an empty `escape` argument. PHP 8.4 emits a deprecation without one (checked in the container), and an empty one gives standard CSV quoting, where a backslash is an ordinary character.
   - `src/Csv/CsvRecord.php`: the line number, the required values by column name, every field in file order (for rejects.csv), and the structural problem, if any. `src/Csv/CsvException.php` extends `RuntimeException`, so the CLI exits 1 on it.
 - **Choices not spelled out in the plan**: the encoding check is per record, so a file that mixes UTF-8 and Windows-1252 rows reads correctly. A record too short to reach a column gets `''` for it. A directory path is reported as "can't be read".
-- **Not tested**: a file without read permission. The container runs as root, which can read any file.
+- **Not tested**: a file without read permission. The container runs as root, which can read any file. (Test added later; see below.)
 - **Status**: no items ticked; the reader is one piece of the import core.
 - **Commits**: `e165586` to `be58424` on branch `part-03-csv-reader`, merged into `main`.
 - **Updated AI agent's old testing suite to updated version**: at the user's request, AI switched Part 2's tests (`DbConfigTest`, `ConnectionFactoryTest`) from the soft-deprecated `expectExceptionMessage()` to `expectExceptionMessageIsOrContains()` (`9e50d10`).
+- **Unreadable-file test added**: at the user's request, AI added `testRejectsAFileWithoutReadPermission`. It skips when run as root, as in the normal run, and passes when the suite runs as `www-data`: `docker compose run --rm --user www-data api vendor/bin/phpunit --cache-directory /tmp/phpunit` (50 tests passing). From Git Bash, prefix `MSYS_NO_PATHCONV=1`, or Git Bash turns `/tmp/phpunit` into a Windows path.
