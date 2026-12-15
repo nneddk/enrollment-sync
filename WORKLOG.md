@@ -13,9 +13,9 @@ and `DECISIONS.md`.
 - [x] `php bin/sync create-schema`
 - [x] `php bin/sync import --file <csv> [--dry-run] [--format=json|text]`
 - [x] HTTP API (PHP)
-- [ ] Web UI (React + TS + Vite): upload → preview w/ filters → apply → result → rejects.csv
+- [x] Web UI (React + TS + Vite): upload → preview w/ filters → apply → result → rejects.csv
 - [x] `docker compose up` starts everything (db, api, web)
-- [ ] Automated tests (PHP + UI)
+- [x] Automated tests (PHP + UI)
 - [ ] README.md
 - [ ] DECISIONS.md
 - [ ] AI_USAGE.md
@@ -390,3 +390,27 @@ _Record each time AI output was wrong and how it was caught._
   - Testing Library's `jest-dom` matchers and `user-event` aren't on the approved list, so the tests use plain assertions and `fireEvent`.
 - **Status**: nothing ticked yet. The web UI and the UI tests are complete after Part 14.
 - **Commits**: `4204ea6` to `fb9ad39` on branch `part-13-upload-preview`, merged into the session branch.
+
+### 2026-12-15 — Session 19: Part 14, apply, result and rejects download
+- **AI** wrote all of Part 14 and its tests (6 new web tests, 27 in total; the PHP suite is unchanged at 301):
+  - `web/src/ApplyPanel.tsx`, shown in the preview panel under the row count:
+    - Before applying: "Nothing has been written to the database yet." and an Apply import button. The button reads "Applying…" and is disabled while the request runs.
+    - After applying: a result panel, "Import applied", with the count of each action.
+    - If the plan has changed since the preview (the API's 409, D20), the panel says nothing was applied and asks for a new preview. The button goes away, since applying the same preview again could only fail the same way. Any other error is shown, and the button stays for another try.
+    - A "Download rejects.csv" link, with the number of rows not applied (every skip and conflict, D19), shown whenever there are any, before and after applying.
+  - Tests (`web/src/ApplyPanel.test.tsx`, `fetch` mocked):
+    - the apply request carries the preview's plan hash;
+    - the button is disabled while the request runs;
+    - the result panel shows each action's count;
+    - the plan-changed message, and another error with a retry;
+    - the download link's address and `download` attribute, its row count, and no link when every row is applied.
+    - `App.test.tsx` also checks that the Apply button appears with a preview.
+- **Checked by hand in a browser** (Playwright against the compose services, with the sample):
+  - A preview made before someone else applied the same file is refused with the preview-again message.
+  - A new preview shows 32 unchanged rows and applies.
+  - rejects.csv downloads with its header and the 4 skip and conflict rows.
+- **Choices not spelled out in the plan**:
+  - There's no confirmation step before applying: the preview is the check, and the plan hash guards against anything changing after it.
+  - The result shows the Applier's own counts, which match the preview's whenever the hash matches.
+- **Status**: ticked the web UI deliverable (upload, preview with filters, apply, result, rejects.csv), and automated tests for PHP and the UI.
+- **Commits**: `6ecc06e` on branch `part-14-apply-result`, merged into the session branch.
