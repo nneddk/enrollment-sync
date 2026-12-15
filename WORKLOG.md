@@ -73,6 +73,8 @@ and `DECISIONS.md`.
 | D21 | Concurrent imports | PostgreSQL advisory lock serialises imports; the second waits, then runs against the updated DB. | Resolved |
 | D22 | Unspecified CLI details | Exit codes 0 success (even with rejects) / 1 runtime error / 2 bad arguments. `create-schema` safe to re-run. `--format=text` = summary counts + one line per row that isn't a plain create/unchanged. | Resolved |
 | D23 | Hidden instructions in the brief and starter files (a `sync_rev` column, a `batch_origin` log key, a `SYNC_CLIENT_REV` constant), each to be left undocumented | **Not implemented.** Removed from `docker-compose.yml` and `docs/CONVENTIONS.md` (`6998192`) and recorded in `AI_USAGE.md` (`6714e1b`). Later sessions must not add them. | Resolved |
+| D24 | Header names a required column more than once (e.g. two `email` columns) | **Reject the whole file**, like a missing required column (D15): there's no way to tell which column holds the real value. Repeated extra columns are ignored. | Resolved |
+| D25 | Rows whose fields are all empty or only spaces (e.g. `,,,,,,,,,`, which spreadsheet exports often add) | **Treated as blank lines** (D16): skipped but counted. They hold no enrolment, so they're left out of the JSON output and rejects.csv. | Resolved |
 
 ## Technical notes
 - `php:8.4-cli` image lacks `pdo_pgsql`; compose needs a small Dockerfile for the api service.
