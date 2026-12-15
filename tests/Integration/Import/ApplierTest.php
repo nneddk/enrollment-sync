@@ -1,0 +1,174 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EnrolmentSync\Tests\Integration\Import;
+
+use EnrolmentSync\Config\DbConfig;
+use EnrolmentSync\Db\ConnectionFactory;
+use EnrolmentSync\Db\Schema;
+use EnrolmentSync\Import\Applier;
+use PDO;
+use PHPUnit\Framework\TestCase;
+
+final class ApplierTest extends TestCase
+{
+    private const SAMPLE = __DIR__ . '/../../../sample/enrolments_sample.csv';
+
+    /** A row's values, as written in the file; each test changes what it needs to. */
+    private const ROW = [
+        'email' => 'ana@example.com',
+        'first_name' => 'Ana',
+        'last_name' => 'Lee',
+        'course_code' => 'CS101',
+        'role' => 'student',
+        'starts_at' => '2026-03-02T09:00:00',
+        'ends_at' => '2026-11-02T17:00:00',
+        'status' => 'active',
+        'source_updated_at' => '2026-02-10T08:00:00',
+    ];
+
+    private PDO $pdo;
+
+    /** @var list<string> temporary files, deleted after each test */
+    private array $files = [];
+
+    protected function setUp(): void
+    {
+        $this->pdo = ConnectionFactory::create(DbConfig::fromEnvironment(getenv()));
+        Schema::create($this->pdo);
+        $this->pdo->exec('TRUNCATE enrolments, users RESTART IDENTITY');
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ($this->files as $file) {
+            unlink($file);
+        }
+    }
+
+    public function testAppliesTheSampleFileToAnEmptyDatabase(): void
+    {
+        $result = (new Applier($this->pdo))->apply(self::SAMPLE);
+
+        self::assertSame(
+            ['create' => 32, 'update' => 0, 'unchanged' => 0, 'skip' => 2, 'conflict' => 2],
+            $result->counts,
+        );
+        self::assertSame(32, $this->pdo->query('SELECT count(*) FROM enrolments')->fetchColumn());
+        // user15's only rows are the role conflict, so user15 isn't stored.
+        self::assertSame(32, $this->pdo->query('SELECT count(*) FROM users')->fetchColumn());
+    }
+
+    public function testStoresTimestampsInUtc(): void
+    {
+        (new Applier($this->pdo))->apply(self::SAMPLE);
+
+        // Data row 1: PHY210 from 2026-03-11T09:00 to 2026-11-11T17:00, updated 2026-02-11T08:00,
+        // all Auckland daylight saving time (+13:00).
+        self::assertSame([
+            'starts_at' => '2026-03-10 20:00:00+00',
+            'ends_at' => '2026-11-11 04:00:00+00',
+            'source_updated_at' => '2026-02-10 19:00:00+00',
+        ], $this->pdo->query(
+            "SELECT e.starts_at, e.ends_at, e.source_updated_at
+             FROM enrolments e JOIN users u ON u.id = e.user_id
+             WHERE u.email = 'user1@example.com' AND e.course_code = 'PHY210'",
+        )->fetch());
+    }
+
+    public function testStoresNormalisedValues(): void
+    {
+        (new Applier($this->pdo))->apply($this->csv([
+            'email' => ' JANE@Example.COM ',
+            'first_name' => 'JANE',
+            'last_name' => "o'brien",
+            'course_code' => ' cs101',
+            'role' => 'Teacher',
+            'status' => 'Active',
+        ]));
+
+        self::assertSame(
+            [['jane@example.com', 'Jane', "O'brien", 'CS101', 'teacher', 'active']],
+            $this->pdo->query(
+                'SELECT u.email, u.first_name, u.last_name, e.course_code, e.role, e.status
+                 FROM enrolments e JOIN users u ON u.id = e.user_id',
+            )->fetchAll(PDO::FETCH_NUM),
+        );
+    }
+
+    public function testUpdatesChangedData(): void
+    {
+        $applier = new Applier($this->pdo);
+        $applier->apply($this->csv([]));
+
+        $result = $applier->apply($this->csv(['status' => 'suspended', 'source_updated_at' => '2026-02-11T08:00:00']));
+
+        self::assertSame(1, $result->counts['update']);
+        self::assertSame(
+            ['suspended', '2026-02-10 19:00:00+00'],
+            $this->pdo->query('SELECT status, source_updated_at FROM enrolments')->fetch(PDO::FETCH_NUM),
+        );
+    }
+
+    public function testWritesTheNameOfTheRowThatWinsIt(): void
+    {
+        // A batch of one row: row 1 creates the user before the winning row 2 is written.
+        (new Applier($this->pdo, batchSize: 1))->apply($this->csv(
+            ['first_name' => 'Annie'],
+            ['first_name' => 'Anna', 'course_code' => 'BIO150', 'source_updated_at' => '2026-02-11T08:00:00'],
+            // Older than row 2, so its name doesn't count (D10).
+            ['first_name' => 'Ann', 'course_code' => 'PHY210', 'source_updated_at' => '2026-02-09T08:00:00'],
+        ));
+
+        self::assertSame(
+            [['Anna', '2026-02-10 19:00:00+00']],
+            $this->pdo->query('SELECT first_name, source_updated_at FROM users')->fetchAll(PDO::FETCH_NUM),
+        );
+        self::assertSame(3, $this->pdo->query('SELECT count(*) FROM enrolments')->fetchColumn());
+    }
+
+    public function testKeepsANewerStoredNameAgainstAnOlderFile(): void
+    {
+        $applier = new Applier($this->pdo);
+        $applier->apply($this->csv(['source_updated_at' => '2026-02-12T08:00:00']));
+
+        // A new enrolment, so the row is applied, but its name is older than the stored user's.
+        $result = $applier->apply($this->csv(['first_name' => 'Anna', 'course_code' => 'BIO150']));
+
+        self::assertSame(1, $result->counts['create']);
+        self::assertSame('Ana', $this->pdo->query('SELECT first_name FROM users')->fetchColumn());
+    }
+
+    public function testStoresANewerTimestampOnTheUserWhenTheNameIsTheSame(): void
+    {
+        $applier = new Applier($this->pdo);
+        $applier->apply($this->csv([]));
+
+        $applier->apply($this->csv(['source_updated_at' => '2026-02-11T08:00:00']));
+
+        // D26, applied to the user: a later file with a timestamp in between can't change the name.
+        self::assertSame(
+            '2026-02-10 19:00:00+00',
+            $this->pdo->query('SELECT source_updated_at FROM users')->fetchColumn(),
+        );
+    }
+
+    /**
+     * Writes a CSV file with the brief's header and one data row per array of changed values.
+     *
+     * @param array<string, string> ...$rows
+     */
+    private function csv(array ...$rows): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'apply');
+        $this->files[] = $path;
+        $lines = [implode(',', array_keys(self::ROW))];
+        foreach ($rows as $values) {
+            $lines[] = implode(',', [...self::ROW, ...$values]);
+        }
+        file_put_contents($path, implode("\n", $lines) . "\n");
+
+        return $path;
+    }
+}
