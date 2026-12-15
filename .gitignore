@@ -1,0 +1,15 @@
+# Composer dependencies (rebuilt from composer.lock)
+/vendor/
+
+# Runtime files: stored previews and uploads
+/var/
+
+# PHPUnit's result cache
+/.phpunit.cache/
+
+# Web build tooling
+/web/node_modules/
+/web/dist/
+
+# Local overrides for DB credentials
+.env
