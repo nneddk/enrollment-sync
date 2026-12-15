@@ -40,6 +40,13 @@ final class AucklandTime
             new DateTimeZone('Pacific/Auckland'),
         );
 
+        // When daylight saving starts, the clocks skip from 02:00 to 03:00, so 02:30 never
+        // happens. PHP doesn't reject such a time: it moves it an hour later. Converting back
+        // to local time shows the move, and the value is bad_date (D5a).
+        if ($local->format(self::WALL_CLOCK) !== $wallClock) {
+            return null;
+        }
+
         return $local->setTimezone(new DateTimeZone('UTC'));
     }
 

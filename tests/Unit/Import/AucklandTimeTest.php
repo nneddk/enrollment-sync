@@ -72,6 +72,32 @@ final class AucklandTimeTest extends TestCase
         self::assertNull(AucklandTime::toUtc($value));
     }
 
+    /**
+     * Daylight saving started on 27 September 2026: at 02:00 NZST the clocks went to 03:00 NZDT.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function skippedTimes(): array
+    {
+        return [
+            'start of the gap' => ['2026-09-27T02:00:00'],
+            'middle of the gap' => ['2026-09-27T02:30:00'],
+            'end of the gap' => ['2026-09-27T02:59:59.999999'],
+        ];
+    }
+
+    #[DataProvider('skippedTimes')]
+    public function testRejectsTimesTheClocksSkip(string $value): void
+    {
+        self::assertNull(AucklandTime::toUtc($value));
+    }
+
+    public function testAcceptsTimesEitherSideOfTheGap(): void
+    {
+        self::assertSame('2026-09-26T13:59:59.000000Z', self::utc('2026-09-27T01:59:59'));
+        self::assertSame('2026-09-26T14:00:00.000000Z', self::utc('2026-09-27T03:00:00'));
+    }
+
     public function testReturnsUtc(): void
     {
         self::assertSame('UTC', AucklandTime::toUtc('2026-03-11T09:00:00')->getTimezone()->getName());
