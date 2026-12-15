@@ -10,6 +10,12 @@ tests.
 - **[D1](#d1-enrolments-missing-from-the-file):** the brief says the database must match the
   file. An import here never deletes, so enrolments that are stored but missing from the file
   stay in the database.
+- **[D4](#d4-the-order-of-the-in-file-checks):** the brief says every row in a role conflict is
+  a conflict. A row that repeats an earlier row's email, course *and* role is reported as the
+  repeat it is, a `skip`, even inside a role conflict.
+- **[D19](#d19-what-rejectscsv-contains):** the brief asks for a rejects.csv of rows that need
+  fixing. It holds every row that isn't applied, including repeated and stale rows, which
+  don't.
 - **[D23](#d23-hidden-instructions-in-the-challenge-materials):** page 2 of the brief asks for
   a `sync_rev` column, to be left out of the documentation. It isn't implemented.
 
@@ -20,8 +26,9 @@ could be converted).
 
 ## D1. Enrolments missing from the file
 
-- **Brief:** the database must match the file. The actions are `create`, `update`,
-  `unchanged`, `skip` and `conflict`; there's no `delete`.
+- **Brief:** "The file is the source of truth: after an import, the database must match the
+  file." The actions are `create`, `update`, `unchanged`, `skip` and `conflict`; there's no
+  `delete`.
 - **Ambiguity:** an enrolment is stored, but the new file doesn't contain it. For the database
   to match the file exactly, it would have to be deleted, but no action can report a deletion.
 - **Decision:** keep it. An import only creates and updates what the file contains; it never
@@ -45,8 +52,9 @@ could be converted).
 
 ## D3. A later copy of a row is newer
 
-- **Brief:** when a row appears more than once in a file, the first occurrence wins. Separately,
-  older data never overwrites newer data.
+- **Brief:** `duplicate_in_file` is "a later row with the same email, course and role as an
+  earlier row in the same file. The first occurrence wins and the later row is skipped."
+  Separately: "Never overwrite stored data with older data."
 - **Ambiguity:** if a later copy has a newer `source_updated_at`, letting the first occurrence
   win throws the newer data away, against the second rule.
 - **Decision:** the first occurrence wins, as the brief says. The later copy is `skip` /
@@ -57,8 +65,10 @@ could be converted).
 
 ## D4. The order of the in-file checks
 
-- **Brief:** three reasons come from comparing a row with the rest of the file:
-  `duplicate_in_file`, `stale_source` and `role_conflict_in_file`.
+- **Brief:** three reasons come from comparing a row with the rest of the file.
+  `duplicate_in_file` and `stale_source` are for a later row with the same email, course and
+  role as an earlier one. For `role_conflict_in_file`: "rows in the same file share an email
+  and course but have different roles. Every such row is a conflict."
 - **Ambiguity:** a row can meet more than one of them, such as a repeat of a row that is also
   part of a role conflict. The order of the checks decides its result.
 - **Decision:** validation first, then the key check, then role conflicts.
@@ -70,7 +80,10 @@ could be converted).
   - A repeated row inside a role conflict stays a `skip`, because the key check comes first.
 - **Why:** an invalid row has no reliable key, so it can't be matched with others. A repeated
   row adds no new role to the group, so it's reported as the repeat it is, and only first
-  occurrences can conflict.
+  occurrences can conflict. The brief lists `duplicate_in_file` and `stale_source` before
+  `role_conflict_in_file`, and the checks run in that order.
+- **Departs from the brief's wording:** yes. Read literally, "every such row" includes a
+  repeated row inside a role conflict, which would then be a `conflict`, not a `skip`.
 
 ## D5a. Auckland times that don't exist
 
@@ -115,21 +128,22 @@ could be converted).
 
 ## D8. Date formats
 
-- **Brief:** dates are Auckland local time with no offset.
-- **Ambiguity:** which formats are accepted, and what to do with a date that carries an offset
-  or `Z`.
+- **Brief:** `starts_at`, `ends_at` and `source_updated_at` are "ISO-8601, local time of the
+  institution, which is Pacific/Auckland, no offset".
+- **Ambiguity:** ISO 8601 allows many forms. Which are accepted, and what to do with a date
+  that carries an offset or `Z`.
 - **Decision:**
   - Accepted: `YYYY-MM-DD`, then `T` or a space and `HH:MM`, `HH:MM:SS` or
     `HH:MM:SS.fraction`. A date alone means midnight.
-  - `bad_date`: dates that aren't in the calendar (February 30), other formats, and any offset
-    or `Z`.
+  - `bad_date`: dates that aren't in the calendar (February 30), other formats (including
+    ISO 8601's compact form, `20260311T090000`), and any offset or `Z`.
 - **Why:** an offset contradicts the brief, which says the times have none, so it's rejected,
   even though such a time could be converted. Accepting only this one format means a date like
   `03/04/2026` is never read with day and month swapped.
 
 ## D9. Normalising names
 
-- **Brief:** names are normalised.
+- **Brief:** "Normalise display names before saving."
 - **Ambiguity:** the brief doesn't say what that covers.
 - **Decision:** remove control characters, turn each run of spaces into one and trim, title-case
   a name that is all capitals or all lower case, keep a mixed-case name as given, and convert
@@ -142,7 +156,8 @@ could be converted).
 
 ## D10. One email with different names
 
-- **Brief:** every row carries the person's name, and a person can appear on many rows.
+- **Brief:** "Email addresses identify people." Every row carries the person's name, and a
+  person can appear on many rows.
 - **Ambiguity:** the same email can come with different names, within a file or against the
   database.
 - **Decision:** one person per email. Their name comes from the newest row for that email that
@@ -153,7 +168,7 @@ could be converted).
 
 ## D11. Normalising emails
 
-- **Brief:** emails are normalised.
+- **Brief:** "Email addresses identify people. Store them normalised."
 - **Ambiguity:** how far to go: spaces, capitals, and provider tricks such as Gmail ignoring
   dots and anything after a `+`.
 - **Decision:** trim, then lower-case the whole address, and validate it with PHP's
@@ -197,8 +212,8 @@ could be converted).
 
 ## D15. File format
 
-- **Brief:** the input is a CSV export; the starter files describe real exports as larger and
-  messier than the sample.
+- **Brief:** the input is a CSV export. "Real files may have hundreds of thousands of rows and
+  the data is not clean. Files come from several exporting systems."
 - **Ambiguity:** column order and case, a byte-order mark, the delimiter and the encoding.
 - **Decision:**
   - A header row is required. Columns are matched by name, case-insensitive and in any order,
@@ -211,7 +226,7 @@ could be converted).
 
 ## D16. Line numbers and malformed rows
 
-- **Brief:** `line` is the data row's number, counting from 1, without the header.
+- **Brief:** "line is the 1-based data row (header excluded)".
 - **Ambiguity:** what counts as a row when a quoted field spans lines, when there are blank
   lines, and when a row has the wrong number of fields.
 - **Decision:** `line` is the number of the data record: a quoted field over several lines is
@@ -226,7 +241,8 @@ could be converted).
 
 ## D17. A row against the stored enrolment
 
-- **Brief:** older data never overwrites newer data.
+- **Brief:** "Never overwrite stored data with older data: if source_updated_at is older than
+  the stored value, keep the stored value."
 - **Ambiguity:** what happens when the row is older than the stored enrolment, the same age, or
   the same in every field.
 - **Decision:** older is `skip` / `stale_source`. The same timestamp with different data is an
@@ -244,17 +260,24 @@ could be converted).
 
 ## D19. What rejects.csv contains
 
-- **Brief:** the web UI offers the rejected rows for download as `rejects.csv`.
+- **Brief:** the web UI lets you "download a rejects.csv of rows that need fixing".
 - **Ambiguity:** which rows count as rejected, and which columns the file has.
 - **Decision:** every row that isn't applied: every `skip` and `conflict`, including
   `duplicate_in_file` and `stale_source`. The columns are `line`, `reason` and `problems`,
   then the row's fields as uploaded, under the file's own header.
-- **Why:** the file is then the complete list of what didn't go in. Because columns are matched
-  by name and extra ones are ignored (D14, D15), it can be corrected and imported again.
+- **Why:** the file is then the complete list of what didn't go in, and the `reason` column
+  tells the rows that need fixing from the ones that don't. Because columns are matched by name
+  and extra ones are ignored (D14, D15), it can be corrected and imported again.
+- **Known consequence:** a `duplicate_in_file` row that is newer than its first occurrence
+  becomes an `update` if the whole file is imported again, so its data replaces the first
+  occurrence's. Remove repeated rows before importing rejects.csv again.
+- **Departs from the brief's wording:** yes. Repeated and stale rows don't need fixing, but
+  they're included.
 
 ## D20. The data changes between preview and apply
 
-- **Brief:** the web UI shows a preview, then applies it.
+- **Brief:** "The preview must make it obvious what will change and why, before anything is
+  written." The web UI shows a preview, then applies it.
 - **Ambiguity:** the database can change after the preview (another import, for example), so
   applying could do something other than what was previewed.
 - **Decision:** applying plans the file again under the import lock and compares the result with
@@ -264,7 +287,7 @@ could be converted).
 
 ## D21. Two imports at once
 
-- **Brief:** two imports running at the same time must not corrupt data.
+- **Brief:** "Two imports running at the same time must not corrupt data."
 - **Ambiguity:** whether the second import should be refused or wait.
 - **Decision:** a PostgreSQL advisory lock lets one import run at a time. The second waits, then
   runs against the data the first one left.
