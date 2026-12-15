@@ -1,0 +1,156 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EnrolmentSync\Csv;
+
+use Generator;
+
+/**
+ * Streams an enrolment CSV file one record at a time, so memory use doesn't grow with the file.
+ *
+ * open() checks the file and its header straight away. records() then reads the data,
+ * and re-reads the file each time it is called, once per pass.
+ */
+final readonly class CsvReader
+{
+    /** The brief's columns. Every one must be in the header (D14, D15). */
+    public const REQUIRED_COLUMNS = [
+        'email',
+        'first_name',
+        'last_name',
+        'course_code',
+        'role',
+        'starts_at',
+        'ends_at',
+        'status',
+        'source_updated_at',
+    ];
+
+    private const ENCLOSURE = '"';
+
+    /**
+     * An empty escape character gives standard CSV quoting: a quote inside a quoted field
+     * is written twice (""), and a backslash is an ordinary character. PHP 8.4 deprecates
+     * leaving the argument out, because its default ("\\") is going to change.
+     */
+    private const ESCAPE = '';
+
+    /**
+     * @param list<string> $columns the header's column names, as written in the file
+     * @param array<string, int> $positions each required column's position in a record
+     */
+    private function __construct(
+        private string $path,
+        private string $delimiter,
+        public array $columns,
+        private array $positions,
+    ) {
+    }
+
+    /**
+     * Opens a CSV file and checks its header.
+     *
+     * @throws CsvException if the file can't be read, or its header is missing a required column
+     */
+    public static function open(string $path): self
+    {
+        $handle = self::openFile($path);
+        $line = fgets($handle);
+        fclose($handle);
+
+        // fgets() returns false for an empty file. The line ending isn't part of the header.
+        $line = rtrim($line === false ? '' : $line, "\r\n");
+        if (trim($line) === '') {
+            throw new CsvException("The file has no header row: {$path}");
+        }
+
+        $delimiter = ',';
+        $columns = str_getcsv($line, $delimiter, self::ENCLOSURE, self::ESCAPE);
+
+        return new self($path, $delimiter, $columns, self::locateRequiredColumns($columns));
+    }
+
+    /**
+     * Yields every data record in the file, in order. Each call reads the file again.
+     *
+     * @return Generator<int, CsvRecord>
+     * @throws CsvException if the file can no longer be read
+     */
+    public function records(): Generator
+    {
+        $handle = self::openFile($this->path);
+        try {
+            fgets($handle); // the header, already checked by open()
+            $line = 0;
+            // fgetcsv() reads a whole record, so a quoted field spanning several lines is one record.
+            while (($fields = fgetcsv($handle, null, $this->delimiter, self::ENCLOSURE, self::ESCAPE)) !== false) {
+                $line++;
+                yield $this->toRecord($line, $fields);
+            }
+        } finally {
+            // Runs even if the caller stops iterating early.
+            fclose($handle);
+        }
+    }
+
+    /**
+     * @return resource
+     * @throws CsvException
+     */
+    private static function openFile(string $path)
+    {
+        if (!file_exists($path)) {
+            throw new CsvException("File not found: {$path}");
+        }
+        $handle = is_file($path) && is_readable($path) ? fopen($path, 'rb') : false;
+        if ($handle === false) {
+            throw new CsvException("File can't be read: {$path}");
+        }
+
+        return $handle;
+    }
+
+    /**
+     * Finds each required column by name: case-insensitive, in any order (D15).
+     * Extra columns, such as notes, are ignored (D14).
+     *
+     * @param list<string> $columns
+     * @return array<string, int>
+     * @throws CsvException if a required column is missing
+     */
+    private static function locateRequiredColumns(array $columns): array
+    {
+        $names = array_map(static fn (string $name): string => strtolower(trim($name)), $columns);
+
+        $positions = [];
+        $missing = [];
+        foreach (self::REQUIRED_COLUMNS as $required) {
+            $found = array_keys($names, $required, true);
+            if ($found === []) {
+                $missing[] = $required;
+            } else {
+                $positions[$required] = $found[0];
+            }
+        }
+
+        if ($missing !== []) {
+            throw new CsvException('Missing required column(s): ' . implode(', ', $missing));
+        }
+
+        return $positions;
+    }
+
+    /**
+     * @param list<string> $fields
+     */
+    private function toRecord(int $line, array $fields): CsvRecord
+    {
+        $values = [];
+        foreach ($this->positions as $column => $position) {
+            $values[$column] = $fields[$position];
+        }
+
+        return new CsvRecord($line, $values, $fields);
+    }
+}
