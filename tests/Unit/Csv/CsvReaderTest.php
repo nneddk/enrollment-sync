@@ -130,7 +130,7 @@ final class CsvReaderTest extends TestCase
     public function testRejectsAFileWithoutARequiredColumn(): void
     {
         $this->expectException(CsvException::class);
-        $this->expectExceptionMessage('Missing required column(s): role, status');
+        $this->expectExceptionMessageIsOrContains('Missing required column(s): role, status');
 
         CsvReader::open($this->csvFile(
             "email,first_name,last_name,course_code,starts_at,ends_at,source_updated_at\n",
@@ -140,7 +140,7 @@ final class CsvReaderTest extends TestCase
     public function testRejectsARequiredColumnNamedTwice(): void
     {
         $this->expectException(CsvException::class);
-        $this->expectExceptionMessage('Column(s) named more than once: email');
+        $this->expectExceptionMessageIsOrContains('Column(s) named more than once: email');
 
         CsvReader::open($this->csvFile(self::HEADER . ",Email\n"));
     }
@@ -155,7 +155,7 @@ final class CsvReaderTest extends TestCase
     public function testRejectsAFileWithNoHeader(): void
     {
         $this->expectException(CsvException::class);
-        $this->expectExceptionMessage('The file has no header row');
+        $this->expectExceptionMessageIsOrContains('The file has no header row');
 
         CsvReader::open($this->csvFile(''));
     }
@@ -163,7 +163,7 @@ final class CsvReaderTest extends TestCase
     public function testRejectsAMissingFile(): void
     {
         $this->expectException(CsvException::class);
-        $this->expectExceptionMessage('File not found: /no/such/enrolments.csv');
+        $this->expectExceptionMessageIsOrContains('File not found: /no/such/enrolments.csv');
 
         CsvReader::open('/no/such/enrolments.csv');
     }
@@ -171,7 +171,7 @@ final class CsvReaderTest extends TestCase
     public function testRejectsADirectory(): void
     {
         $this->expectException(CsvException::class);
-        $this->expectExceptionMessage("File can't be read");
+        $this->expectExceptionMessageIsOrContains("File can't be read");
 
         CsvReader::open(sys_get_temp_dir());
     }
