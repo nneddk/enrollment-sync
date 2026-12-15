@@ -31,6 +31,27 @@ final class DiffPlanner
     }
 
     /**
+     * Plans the file inside a READ ONLY transaction, then rolls it back: for a dry run or a
+     * preview, which must write nothing. PostgreSQL itself refuses any write, whatever the code
+     * does.
+     *
+     * @return string the plan hash, as plan() returns it
+     * @throws CsvException if the file can't be read or its header is unusable
+     * @throws PDOException if the database can't be read
+     */
+    public function planReadOnly(string $path, PlanSink $sink): string
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $this->pdo->exec('SET TRANSACTION READ ONLY');
+
+            return $this->plan($path, $sink);
+        } finally {
+            $this->pdo->rollBack();
+        }
+    }
+
+    /**
      * @return string the plan hash: SHA-256 of the file's own hash and every row's line, action
      *                and reason. Apply plans again and compares it, so it refuses if the file or
      *                the database changed the plan since the preview (D20).

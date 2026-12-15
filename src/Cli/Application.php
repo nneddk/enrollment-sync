@@ -92,15 +92,7 @@ final class Application
         };
 
         if ($options->dryRun) {
-            // In a READ ONLY transaction PostgreSQL itself refuses any write, so a dry run can't
-            // change the data, whatever the code does.
-            $pdo->beginTransaction();
-            try {
-                $pdo->exec('SET TRANSACTION READ ONLY');
-                (new DiffPlanner($pdo))->plan($options->file, $output);
-            } finally {
-                $pdo->rollBack();
-            }
+            (new DiffPlanner($pdo))->planReadOnly($options->file, $output);
         } else {
             (new Applier($pdo))->apply($options->file, output: $output);
         }

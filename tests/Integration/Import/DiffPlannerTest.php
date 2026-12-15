@@ -12,6 +12,7 @@ use EnrolmentSync\Import\DiffPlanner;
 use EnrolmentSync\Import\PlannedRow;
 use EnrolmentSync\Import\PlanSink;
 use PDO;
+use PDOException;
 use PHPUnit\Framework\TestCase;
 
 final class DiffPlannerTest extends TestCase
@@ -232,6 +233,42 @@ final class DiffPlannerTest extends TestCase
         $second = $planner->plan($this->csv(['first_name' => 'ANA']), $this->collectingSink());
 
         self::assertNotSame($first, $second);
+    }
+
+    public function testAReadOnlyPlanGivesTheSameResultAndHash(): void
+    {
+        $sink = $this->collectingSink();
+
+        $hash = (new DiffPlanner($this->pdo))->planReadOnly(self::SAMPLE, $sink);
+
+        self::assertEquals($this->plan(self::SAMPLE), $sink->rows);
+        self::assertSame((new DiffPlanner($this->pdo))->plan(self::SAMPLE, $this->collectingSink()), $hash);
+        self::assertFalse($this->pdo->inTransaction());
+    }
+
+    public function testAReadOnlyPlanRefusesWrites(): void
+    {
+        $pdo = $this->pdo;
+        $sink = new class ($pdo) implements PlanSink {
+            public function __construct(private PDO $pdo)
+            {
+            }
+
+            public function add(PlannedRow $row): void
+            {
+                $this->pdo->exec("INSERT INTO users (email, first_name, last_name, source_updated_at)
+                    VALUES ('x@example.com', 'X', 'Y', now())");
+            }
+        };
+
+        try {
+            (new DiffPlanner($pdo))->planReadOnly(self::SAMPLE, $sink);
+            self::fail('The write was allowed.');
+        } catch (PDOException $e) {
+            self::assertSame('25006', $e->getCode()); // read_only_sql_transaction
+        }
+        self::assertFalse($pdo->inTransaction());
+        self::assertSame(0, $pdo->query('SELECT count(*) FROM users')->fetchColumn());
     }
 
     /**
