@@ -146,3 +146,10 @@ _Record each time AI output was wrong and how it was caught._
   - rejects.csv (D19): chose to include every skip and conflict row.
 - **AI**: Checked local tooling. Node 22 and npm are installed. PHP, Composer and Docker are not found, so work has to run in Docker or needs a local PHP 8.4 install.
 - **Next**: architecture plan approval.
+
+### 2026-12-15 — Session 5: Architecture and build guide
+- **AI**: Proposed the architecture. It has one shared PHP core, two streaming passes, read-only dry runs, file-based previews, and an advisory lock with plan-hash checks.
+- **User**: Approved the architecture, the dependencies (PHPUnit, PHP_CodeSniffer, React/Vite/TS, Vitest/Testing Library/jsdom), plain minimal CSS, and running PHPUnit and `docker compose` during this work.
+- **User**: Decided to write the code themselves rather than have AI implement it, so they can explain and change it live in the interview.
+- **AI**: Split the plan into 17 parts, each run in its own guided session from a copy-paste prompt. The guide is kept outside the repo and isn't part of the submission.
+- **Next**: install Docker Desktop, then start Part 1 in a new session.
