@@ -33,6 +33,10 @@ final class Normaliser
      */
     public static function name(string $name): string
     {
+        // Control characters (\p{Cc}), such as a stray NUL or escape byte, are removed. The
+        // (?!\s) skips whitespace ones like tab, which the next step turns into spaces.
+        $name = self::replace('/(?!\s)\p{Cc}/u', '', $name);
+
         // Each run of whitespace (spaces, tabs, line breaks, non-breaking spaces) becomes one space.
         return self::trim(self::replace('/\s+/u', ' ', $name));
     }

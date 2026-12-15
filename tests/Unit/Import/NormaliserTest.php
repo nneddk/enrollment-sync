@@ -60,6 +60,27 @@ final class NormaliserTest extends TestCase
     /**
      * @return array<string, array{string, string}>
      */
+    public static function namesWithControlCharacters(): array
+    {
+        return [
+            'NUL inside' => ["Ja\x00ne", 'Jane'],
+            'escape at the end' => ["Jane\x1B", 'Jane'],
+            'delete' => ["\x7FJane", 'Jane'],
+            'C1 control character' => ["Ja\u{009B}ne", 'Jane'],
+            'between spaces' => ["Mary \x01 Ann", 'Mary Ann'],
+            'ends up empty' => ["\x01\x02", ''],
+        ];
+    }
+
+    #[DataProvider('namesWithControlCharacters')]
+    public function testStripsControlCharactersFromNames(string $raw, string $expected): void
+    {
+        self::assertSame($expected, Normaliser::name($raw));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
     public static function courseCodes(): array
     {
         return [
