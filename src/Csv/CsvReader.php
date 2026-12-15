@@ -57,7 +57,8 @@ final readonly class CsvReader
     /**
      * Opens a CSV file and checks its header.
      *
-     * @throws CsvException if the file can't be read, or its header is missing a required column
+     * @throws CsvException if the file can't be read, has no header, or its header is missing
+     *                      a required column or names one twice (D15, D24)
      */
     public static function open(string $path): self
     {
