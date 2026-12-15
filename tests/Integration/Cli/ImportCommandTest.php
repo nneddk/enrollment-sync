@@ -1,0 +1,185 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EnrolmentSync\Tests\Integration\Cli;
+
+use EnrolmentSync\Cli\Application;
+use EnrolmentSync\Cli\ExitCode;
+use EnrolmentSync\Config\DbConfig;
+use EnrolmentSync\Db\ConnectionFactory;
+use EnrolmentSync\Db\Schema;
+use PDO;
+use PHPUnit\Framework\TestCase;
+
+final class ImportCommandTest extends TestCase
+{
+    private const SAMPLE = 'sample/enrolments_sample.csv';
+
+    private const HEADER = 'email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at';
+
+    private PDO $pdo;
+
+    /** @var resource */
+    private $stdout;
+
+    /** @var resource */
+    private $stderr;
+
+    /** @var list<string> temporary files, deleted after each test */
+    private array $files = [];
+
+    protected function setUp(): void
+    {
+        $this->pdo = ConnectionFactory::create(DbConfig::fromEnvironment(getenv()));
+        Schema::create($this->pdo);
+        $this->pdo->exec('TRUNCATE enrolments, users RESTART IDENTITY');
+        $this->stdout = fopen('php://memory', 'w+');
+        $this->stderr = fopen('php://memory', 'w+');
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ($this->files as $file) {
+            unlink($file);
+        }
+    }
+
+    public function testPrintsExactlyTheBriefsJsonForADryRun(): void
+    {
+        $file = $this->csv('jane@example.com,Jane,Doe,CS101,student,2026-03-02,2026-11-02,active,2026-02-02');
+
+        $exitCode = $this->runSync(['import', '--file', $file, '--dry-run']);
+
+        self::assertSame(ExitCode::Success, $exitCode);
+        self::assertSame('{"rows":[{"line":1,"action":"create","reason":"ok"}]}', $this->stdoutText());
+        self::assertSame('', $this->stderrText());
+    }
+
+    public function testPrintsTheSampleFilesDryRun(): void
+    {
+        $this->runSync(['import', '--file', self::SAMPLE, '--dry-run']);
+
+        $rows = array_fill(1, 36, ['create', 'ok']);
+        $rows[5] = ['skip', 'invalid_email'];
+        $rows[10] = ['skip', 'missing_field'];
+        $rows[15] = ['conflict', 'role_conflict_in_file'];
+        $rows[16] = ['conflict', 'role_conflict_in_file'];
+        $expected = [];
+        foreach ($rows as $line => [$action, $reason]) {
+            $expected[] = "{\"line\":{$line},\"action\":\"{$action}\",\"reason\":\"{$reason}\"}";
+        }
+        self::assertSame('{"rows":[' . implode(',', $expected) . ']}', $this->stdoutText());
+        self::assertStringContainsString(
+            '{"line":4,"action":"create","reason":"ok"},{"line":5,"action":"skip","reason":"invalid_email"},',
+            $this->stdoutText(),
+        );
+    }
+
+    public function testADryRunWritesNothing(): void
+    {
+        $this->runSync(['import', '--file', self::SAMPLE]);
+        $this->pdo->exec("UPDATE enrolments SET status = 'suspended'");
+        $before = $this->snapshot();
+
+        $exitCode = $this->runSync(['import', '--file', self::SAMPLE, '--dry-run']);
+
+        self::assertSame(ExitCode::Success, $exitCode);
+        self::assertSame($before, $this->snapshot());
+    }
+
+    public function testAnImportWithoutDryRunWritesAndPrintsTheSameJson(): void
+    {
+        $file = $this->csv('jane@example.com,Jane,Doe,CS101,student,2026-03-02,2026-11-02,active,2026-02-02');
+
+        $exitCode = $this->runSync(['import', '--file', $file]);
+
+        self::assertSame(ExitCode::Success, $exitCode);
+        self::assertSame('{"rows":[{"line":1,"action":"create","reason":"ok"}]}', $this->stdoutText());
+        self::assertSame(1, $this->pdo->query('SELECT count(*) FROM enrolments')->fetchColumn());
+    }
+
+    public function testPrintsAnEmptyListForAFileWithoutDataRows(): void
+    {
+        $this->runSync(['import', '--file', $this->csv(), '--dry-run']);
+
+        self::assertSame('{"rows":[]}', $this->stdoutText());
+    }
+
+    public function testBadArgumentsExitWith2(): void
+    {
+        $exitCode = $this->runSync(['import', '--dry-run']);
+
+        self::assertSame(ExitCode::BadArguments, $exitCode);
+        self::assertStringContainsString('import needs --file <csv>.', $this->stderrText());
+        self::assertStringContainsString('import --file <csv> [--dry-run] [--format=json|text]', $this->stderrText());
+        self::assertSame('', $this->stdoutText());
+    }
+
+    public function testAMissingFileExitsWith1(): void
+    {
+        $exitCode = $this->runSync(['import', '--file', 'no-such-file.csv']);
+
+        self::assertSame(ExitCode::RuntimeError, $exitCode);
+        self::assertSame("Error: File not found: no-such-file.csv\n", $this->stderrText());
+        self::assertSame('', $this->stdoutText());
+    }
+
+    public function testAFileMissingAColumnExitsWith1(): void
+    {
+        $file = $this->tempFile("email,first_name\njane@example.com,Jane\n");
+
+        $exitCode = $this->runSync(['import', '--file', $file]);
+
+        self::assertSame(ExitCode::RuntimeError, $exitCode);
+        self::assertStringContainsString('Missing required column(s): last_name', $this->stderrText());
+        self::assertSame('', $this->stdoutText());
+    }
+
+    /**
+     * @param list<string> $args
+     * @param array<string, string>|null $env defaults to the real environment
+     */
+    private function runSync(array $args, ?array $env = null): ExitCode
+    {
+        return (new Application($env ?? getenv(), $this->stdout, $this->stderr))->run($args);
+    }
+
+    private function stdoutText(): string
+    {
+        return stream_get_contents($this->stdout, offset: 0);
+    }
+
+    private function stderrText(): string
+    {
+        return stream_get_contents($this->stderr, offset: 0);
+    }
+
+    /**
+     * A CSV file with the brief's header and these data rows.
+     */
+    private function csv(string ...$rows): string
+    {
+        return $this->tempFile(implode("\n", [self::HEADER, ...$rows]) . "\n");
+    }
+
+    private function tempFile(string $contents): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'cli');
+        $this->files[] = $path;
+        file_put_contents($path, $contents);
+
+        return $path;
+    }
+
+    /**
+     * @return array<string, list<array<string, mixed>>>
+     */
+    private function snapshot(): array
+    {
+        return [
+            'users' => $this->pdo->query('SELECT * FROM users ORDER BY id')->fetchAll(),
+            'enrolments' => $this->pdo->query('SELECT * FROM enrolments ORDER BY id')->fetchAll(),
+        ];
+    }
+}
