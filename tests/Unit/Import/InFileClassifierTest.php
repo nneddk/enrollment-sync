@@ -1,0 +1,155 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EnrolmentSync\Tests\Unit\Import;
+
+use DateTimeImmutable;
+use EnrolmentSync\Csv\CsvRecord;
+use EnrolmentSync\Import\InFileClassifier;
+use EnrolmentSync\Import\InFileOutcome;
+use EnrolmentSync\Import\Problem;
+use EnrolmentSync\Import\Reason;
+use EnrolmentSync\Import\ValidatedRow;
+use EnrolmentSync\Import\Validator;
+use PHPUnit\Framework\TestCase;
+
+final class InFileClassifierTest extends TestCase
+{
+    public function testPassesRowsWithDifferentKeys(): void
+    {
+        $classifier = InFileClassifier::scan([
+            self::row(1, 'ana@example.com', 'CS101', 'student'),
+            self::row(2, 'ana@example.com', 'BIO150', 'student'),
+            self::row(3, 'ben@example.com', 'CS101', 'student'),
+        ]);
+
+        self::assertSame(
+            [InFileOutcome::Passed, InFileOutcome::Passed, InFileOutcome::Passed],
+            self::outcomes($classifier, 3),
+        );
+    }
+
+    public function testSkipsARepeatedKeyAsStaleIfOlderAndAsDuplicateOtherwise(): void
+    {
+        $classifier = InFileClassifier::scan([
+            self::row(1, 'ana@example.com', 'CS101', 'student', '2026-02-10T08:00:00Z'),
+            self::row(2, 'ana@example.com', 'CS101', 'student', '2026-02-09T08:00:00Z'),
+            // An equal timestamp is a duplicate (D6).
+            self::row(3, 'ana@example.com', 'CS101', 'student', '2026-02-10T08:00:00Z'),
+            // So is a newer one: the first occurrence wins (D3).
+            self::row(4, 'ana@example.com', 'CS101', 'student', '2026-02-11T08:00:00Z'),
+            self::row(5, 'ana@example.com', 'CS101', 'student', '2026-02-10T07:59:59.999999Z'),
+        ]);
+
+        self::assertSame([
+            InFileOutcome::Passed,
+            InFileOutcome::StaleSource,
+            InFileOutcome::DuplicateInFile,
+            InFileOutcome::DuplicateInFile,
+            InFileOutcome::StaleSource,
+        ], self::outcomes($classifier, 5));
+    }
+
+    public function testComparesARepeatedKeyWithItsFirstOccurrence(): void
+    {
+        $classifier = InFileClassifier::scan([
+            self::row(1, 'ana@example.com', 'CS101', 'student', '2026-02-10T08:00:00Z'),
+            self::row(2, 'ana@example.com', 'CS101', 'student', '2026-02-12T08:00:00Z'),
+            // Older than row 2, but newer than the first occurrence.
+            self::row(3, 'ana@example.com', 'CS101', 'student', '2026-02-11T08:00:00Z'),
+        ]);
+
+        self::assertSame(InFileOutcome::DuplicateInFile, $classifier->outcome(3));
+    }
+
+    public function testMatchesKeysAfterNormalising(): void
+    {
+        $classifier = InFileClassifier::scan([
+            Validator::validate(self::record(1, 'user15@example.com', 'eng120', 'student')),
+            Validator::validate(self::record(2, ' USER15@EXAMPLE.COM', 'ENG120 ', 'Student')),
+        ]);
+
+        self::assertSame(InFileOutcome::DuplicateInFile, $classifier->outcome(2));
+    }
+
+    public function testLeavesInvalidRowsOutOfTheChecks(): void
+    {
+        $classifier = InFileClassifier::scan([
+            self::row(1, 'ana@example.com', 'CS101', 'student', problems: [
+                new Problem(Reason::BadDate, 'starts_at "2026-02-30" is not a valid Pacific/Auckland date and time'),
+            ]),
+            // Would be a duplicate of row 1 if row 1 were valid.
+            self::row(2, 'ana@example.com', 'CS101', 'student'),
+        ]);
+
+        self::assertSame([InFileOutcome::Invalid, InFileOutcome::Passed], self::outcomes($classifier, 2));
+    }
+
+    public function testKeepsLineNumbersAcrossLinesWithoutARow(): void
+    {
+        // Lines 2 and 3 were blank.
+        $classifier = InFileClassifier::scan([
+            self::row(1, 'ana@example.com', 'CS101', 'student'),
+            self::row(4, 'ana@example.com', 'CS101', 'student'),
+        ]);
+
+        self::assertSame(InFileOutcome::DuplicateInFile, $classifier->outcome(4));
+    }
+
+    /**
+     * A row as the validator returns it: valid unless problems are given.
+     *
+     * @param list<Problem> $problems
+     */
+    private static function row(
+        int $line,
+        string $email,
+        string $courseCode,
+        string $role,
+        string $sourceUpdatedAt = '2026-02-10T08:00:00Z',
+        array $problems = [],
+    ): ValidatedRow {
+        return new ValidatedRow(
+            line: $line,
+            email: $email,
+            firstName: 'Ana',
+            lastName: 'Lee',
+            courseCode: $courseCode,
+            role: $role,
+            status: 'active',
+            startsAt: new DateTimeImmutable('2026-03-01T20:00:00Z'),
+            endsAt: new DateTimeImmutable('2026-11-01T04:00:00Z'),
+            sourceUpdatedAt: new DateTimeImmutable($sourceUpdatedAt),
+            problems: $problems,
+        );
+    }
+
+    /**
+     * A CSV record, for tests that go through the validator.
+     */
+    private static function record(int $line, string $email, string $courseCode, string $role): CsvRecord
+    {
+        $values = [
+            'email' => $email,
+            'first_name' => 'Ana',
+            'last_name' => 'Lee',
+            'course_code' => $courseCode,
+            'role' => $role,
+            'starts_at' => '2026-03-02T09:00:00',
+            'ends_at' => '2026-11-02T17:00:00',
+            'status' => 'active',
+            'source_updated_at' => '2026-02-10T08:00:00',
+        ];
+
+        return new CsvRecord($line, $values, array_values($values), null);
+    }
+
+    /**
+     * @return list<InFileOutcome> the outcomes of lines 1 to $lines
+     */
+    private static function outcomes(InFileClassifier $classifier, int $lines): array
+    {
+        return array_map($classifier->outcome(...), range(1, $lines));
+    }
+}
