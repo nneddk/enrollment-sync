@@ -161,3 +161,20 @@ _Record each time AI output was wrong and how it was caught._
 - **Commits**: `e165586` to `be58424` on branch `part-03-csv-reader`, merged into `main`.
 - **Updated AI agent's old testing suite to updated version**: at the user's request, AI switched Part 2's tests (`DbConfigTest`, `ConnectionFactoryTest`) from the soft-deprecated `expectExceptionMessage()` to `expectExceptionMessageIsOrContains()` (`9e50d10`).
 - **Unreadable-file test added**: at the user's request, AI added `testRejectsAFileWithoutReadPermission`. It skips when run as root, as in the normal run, and passes when the suite runs as `www-data`: `docker compose run --rm --user www-data api vendor/bin/phpunit --cache-directory /tmp/phpunit` (50 tests passing). From Git Bash, prefix `MSYS_NO_PATHCONV=1`, or Git Bash turns `/tmp/phpunit` into a Windows path.
+
+### 2026-12-15 — Session 9: Part 4, normaliser
+- **AI** wrote all of Part 4 and its tests (53 new, 103 in total: 102 pass and 1 skips as root; PSR-12 clean):
+  - `src/Import/Normaliser.php`: static, pure functions, one per field. No state and no database.
+  - `email()`: trim, then lowercase the whole address (D11). No Gmail dot or plus folding.
+  - `courseCode()`: trim and uppercase. `role()` and `status()`: trim and lowercase (D12). Values that aren't the brief's are kept, for the validator to reject (D2).
+  - `name()` (D9), in this order: remove control characters; turn each run of whitespace into one space and trim; title-case a name that is all capitals or all lower case, keeping mixed case as given; then Unicode NFC. A name can end up empty, which the validator reports as `missing_field`.
+- **Checked in the container**: PHP's title case gives `o'brien` → `O'brien` and `O'BRIEN` → `O'brien` (a letter after an apostrophe stays lower case), and `MARY-JANE` → `Mary-Jane` (a hyphen starts a new word). The tests pin this. It's a known limit like D9's `mcdonald` → `Mcdonald`; a mixed-case `O'Brien` is kept as given.
+- **Choices not spelled out in the plan**:
+  - Trimming removes Unicode whitespace, such as the non-breaking space that Windows-1252 exports often contain, not only the ASCII set PHP's `trim()` removes. This applies to every field.
+  - In names, whitespace control characters (tab, line break) become spaces, so `Mary<tab>Ann` is `Mary Ann`. Other control characters, such as NUL or escape, are removed.
+  - NFC runs last, after title-casing, so the result is always composed, even when the input had a separate combining accent.
+  - The `mb_` functions lowercase and uppercase non-ASCII letters too, so `ÅSA@example.com` becomes `åsa@example.com`.
+  - A value that isn't valid UTF-8 throws `InvalidArgumentException`. The CSV reader always yields UTF-8, so this would be a bug, and it isn't a `RuntimeException`: the CLI doesn't turn it into exit 1.
+  - Dates aren't normalised here; the validator parses them (Part 5). Applying the functions to a whole record is left to the part that joins the pipeline together.
+- **Status**: no items ticked. The normaliser isn't wired into an import yet, so "Emails normalised; names normalised" can't be shown on stored data until the applier exists.
+- **Commits**: `7d66f50` to `18f07bd` on branch `part-04-normaliser`, merged into `main`.
