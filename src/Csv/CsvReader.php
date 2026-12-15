@@ -77,7 +77,7 @@ final readonly class CsvReader
         }
 
         $delimiter = self::detectDelimiter($line);
-        $columns = str_getcsv($line, $delimiter, self::ENCLOSURE, self::ESCAPE);
+        $columns = self::toUtf8(str_getcsv($line, $delimiter, self::ENCLOSURE, self::ESCAPE));
 
         return new self($path, $delimiter, $columns, self::locateRequiredColumns($columns));
     }
@@ -102,7 +102,7 @@ final readonly class CsvReader
                 if (self::isBlank($fields)) {
                     continue;
                 }
-                yield $this->toRecord($line, $fields);
+                yield $this->toRecord($line, self::toUtf8($fields));
             }
         } finally {
             // Runs even if the caller stops iterating early.
@@ -189,6 +189,23 @@ final readonly class CsvReader
     private static function isBlank(array $fields): bool
     {
         return array_all($fields, static fn (?string $field): bool => trim($field ?? '') === '');
+    }
+
+    /**
+     * Exports from Windows systems are often Windows-1252, not UTF-8. A record that isn't
+     * valid UTF-8 is converted from Windows-1252; valid UTF-8 is left as it is (D15).
+     * The check is per record, so a file that mixes the two is still read correctly.
+     *
+     * @param list<string> $fields
+     * @return list<string>
+     */
+    private static function toUtf8(array $fields): array
+    {
+        if (mb_check_encoding($fields, 'UTF-8')) {
+            return $fields;
+        }
+
+        return mb_convert_encoding($fields, 'UTF-8', 'Windows-1252');
     }
 
     /**

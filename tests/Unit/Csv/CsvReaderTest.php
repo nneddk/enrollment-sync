@@ -222,6 +222,21 @@ final class CsvReaderTest extends TestCase
         self::assertNull($records[1]->problem);
     }
 
+    public function testConvertsWindows1252RecordsToUtf8(): void
+    {
+        // In Windows-1252, \xE9 is é and \x92 is a right single quote (’).
+        $windows1252 = str_replace(',Jane,Doe,', ",Ren\xE9e,O\x92Brien,", self::ROW);
+        // Already UTF-8: ā isn't in Windows-1252, so converting this would garble it.
+        $utf8 = str_replace(',Jane,Doe,', ',Tāne,Rēweti,', self::ROW);
+        $records = $this->readCsv(self::HEADER . "\n" . $windows1252 . "\n" . $utf8 . "\n");
+
+        self::assertSame('Renée', $records[0]->values['first_name']);
+        self::assertSame('O’Brien', $records[0]->values['last_name']);
+        self::assertSame('Renée', $records[0]->raw[1]);
+        self::assertSame('Tāne', $records[1]->values['first_name']);
+        self::assertSame('Rēweti', $records[1]->values['last_name']);
+    }
+
     public function testAQuoteInsideAQuotedFieldIsWrittenTwice(): void
     {
         $row = str_replace(',Doe,', ',"O""Brien",', self::ROW);
