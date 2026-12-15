@@ -27,4 +27,12 @@ enum InFileOutcome: string
 
     /** The first row with its role, in an email and course that has more than one: conflict / role_conflict_in_file. */
     case RoleConflict = 'c';
+
+    /**
+     * Whether the row passed the in-file checks and goes on to the database checks.
+     */
+    public function passed(): bool
+    {
+        return $this === self::Passed || $this === self::WinsName;
+    }
 }
