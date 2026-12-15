@@ -31,11 +31,12 @@ final class Applier
 
     /**
      * @param ?string $expectedPlanHash the plan hash of the preview the user saw, if any
+     * @param ?PlanSink $output receives every planned row, in file order
      * @throws PlanChangedException if the plan differs from the preview's; nothing is written
      * @throws CsvException if the file can't be read or its header is unusable
      * @throws PDOException if the database fails; nothing is written
      */
-    public function apply(string $path, ?string $expectedPlanHash = null): ApplyResult
+    public function apply(string $path, ?string $expectedPlanHash = null, ?PlanSink $output = null): ApplyResult
     {
         $this->pdo->beginTransaction();
         try {
@@ -43,7 +44,7 @@ final class Applier
             // the lock (D21). It then plans against the data the first one wrote.
             $this->pdo->prepare('SELECT pg_advisory_xact_lock(?)')->execute([self::LOCK_KEY]);
 
-            $writer = new EnrolmentWriter($this->pdo, $this->batchSize);
+            $writer = new EnrolmentWriter($this->pdo, $this->batchSize, $output);
             $planHash = (new DiffPlanner($this->pdo, $this->batchSize))->plan($path, $writer);
             $writer->flush();
 

@@ -22,9 +22,13 @@ final class EnrolmentWriter implements PlanSink
     /** @var list<PlannedRow> creates and updates not yet written */
     private array $batch = [];
 
+    /**
+     * @param ?PlanSink $output receives every row too, such as the CLI's output
+     */
     public function __construct(
         private readonly PDO $pdo,
         private readonly int $batchSize,
+        private readonly ?PlanSink $output = null,
     ) {
         $actions = array_map(static fn (Action $action): string => $action->value, Action::cases());
         $this->counts = array_fill_keys($actions, 0);
@@ -33,6 +37,8 @@ final class EnrolmentWriter implements PlanSink
     public function add(PlannedRow $row): void
     {
         $this->counts[$row->action->value]++;
+        // ?-> calls add() only if there is an output.
+        $this->output?->add($row);
         if ($row->action !== Action::Create && $row->action !== Action::Update) {
             return;
         }
