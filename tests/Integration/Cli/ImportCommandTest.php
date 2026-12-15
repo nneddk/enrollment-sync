@@ -185,6 +185,32 @@ final class ImportCommandTest extends TestCase
         self::assertSame('', $this->stdoutText());
     }
 
+    public function testADatabaseErrorShowsNoStackTraceOrPassword(): void
+    {
+        $env = ['DB_PASSWORD' => 'wrong-secret-password'] + getenv();
+
+        $exitCode = $this->runSync(['import', '--file', self::SAMPLE], $env);
+
+        self::assertSame(ExitCode::RuntimeError, $exitCode);
+        self::assertStringStartsWith('Error: ', $this->stderrText());
+        self::assertStringContainsString('password authentication failed', $this->stderrText());
+        self::assertStringNotContainsString('wrong-secret-password', $this->stderrText());
+        self::assertStringNotContainsString('#0', $this->stderrText());
+        self::assertSame(1, substr_count($this->stderrText(), "\n"));
+        self::assertSame('', $this->stdoutText());
+    }
+
+    public function testADatabaseThatCantBeReachedExitsWith1(): void
+    {
+        $env = ['DB_HOST' => 'no-such-host.invalid'] + getenv();
+
+        $exitCode = $this->runSync(['import', '--file', self::SAMPLE], $env);
+
+        self::assertSame(ExitCode::RuntimeError, $exitCode);
+        self::assertStringContainsString('no-such-host.invalid', $this->stderrText());
+        self::assertSame(1, substr_count($this->stderrText(), "\n"));
+    }
+
     public function testExplainsAMissingSchema(): void
     {
         $this->pdo->exec('DROP TABLE enrolments, users');
