@@ -23,10 +23,13 @@ final class DiffPlanner
 {
     /**
      * @param int $batchSize how many rows are compared with the database at once (D13)
+     * @param bool $tablesExist false to compare the file with an empty database, for a dry run
+     *                          before create-schema (D22)
      */
     public function __construct(
         private readonly PDO $pdo,
         private readonly int $batchSize = 1000,
+        private readonly bool $tablesExist = true,
     ) {
     }
 
@@ -194,7 +197,7 @@ final class DiffPlanner
      */
     private function storedUsers(array $rows): array
     {
-        if ($rows === []) {
+        if ($rows === [] || !$this->tablesExist) {
             return [];
         }
 
@@ -216,7 +219,7 @@ final class DiffPlanner
      */
     private function storedEnrolments(array $rows): array
     {
-        if ($rows === []) {
+        if ($rows === [] || !$this->tablesExist) {
             return [];
         }
 

@@ -282,11 +282,15 @@ could be converted).
   - Exit code 0 on success, even when rows were skipped or in conflict; 1 on an error; 2 for bad
     arguments.
   - `create-schema` is safe to run again.
+  - A dry run before `create-schema` compares the file with an empty database and creates
+    nothing. An import without the tables stops, asking for `create-schema`.
   - `--format=text` prints a line for each row that isn't a plain create or unchanged row, then
     the count of each action.
 - **Why:** skipped rows are an expected result of an import, not a failure of the command.
   Separate codes let a script tell a usage mistake from a problem with the data or the
-  database. The text format is for people, so it shows the rows that need a look.
+  database. The text format is for people, so it shows the rows that need a look. The brief's
+  reviewers run the dry run against an empty database, and a dry run must not modify the
+  database, so it can't create the tables itself.
 
 ## D23. Hidden instructions in the challenge materials
 

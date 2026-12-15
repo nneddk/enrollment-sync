@@ -97,7 +97,9 @@ docker compose run --rm api php bin/sync import --file sample/enrolments_sample.
 | `--format=json` | The default: `{"rows":[{"line":1,"action":"create","reason":"ok"}, …]}`, with nothing else on stdout. |
 | `--format=text` | A line for each skip, conflict and update, then the count of each action. |
 
-`create-schema` creates the tables if they don't exist, so it's safe to run again.
+`create-schema` creates the tables if they don't exist, so it's safe to run again. A dry run
+works before it too: without the tables, the file is compared with an empty database. An import
+without `--dry-run` needs the tables.
 
 A text dry run of the sample file against an empty database:
 
