@@ -119,4 +119,5 @@ _Record each time AI output was wrong and how it was caught._
 ### 2026-12-15 — Session 3: Commit workflow
 - **User**: Commits are authored by me, with no AI co-author trailer. AI owns commit hygiene: it splits batched changes into logical commits (one logical change per commit), following `docs/CONVENTIONS.md`.
 - **AI**: Committed the untouched starter files (`a0aeaef`), then this log as a separate commit.
+- **AI**: Added remote `origin` → https://github.com/nneddk/enrollment-sync.git (empty at the time). Renamed local branch `master` → `main`. Not pushed yet (user: hold off pushing).
 - **AI**: Git warned that LF line endings will become CRLF because `core.autocrlf` is on. CRLF endings would break the `bin/sync` shebang and shell scripts inside the Linux containers. Add a `.gitattributes` forcing LF before writing any scripts.
