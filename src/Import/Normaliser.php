@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EnrolmentSync\Import;
+
+use InvalidArgumentException;
+
+/**
+ * Puts field values into one standard form before they are validated or compared, so that
+ * "USER15@EXAMPLE.COM" and "user15@example.com" count as the same person.
+ *
+ * Pure functions: no state, no database. Values come from CsvReader, so they are valid UTF-8.
+ */
+final class Normaliser
+{
+    /**
+     * Trims and lowercases the whole address (D11). Whether it is a valid address is the
+     * validator's job.
+     *
+     * @throws InvalidArgumentException if the value isn't valid UTF-8
+     */
+    public static function email(string $email): string
+    {
+        return mb_strtolower(self::trim($email), 'UTF-8');
+    }
+
+    /**
+     * Removes whitespace from both ends. Unlike PHP's trim(), this includes Unicode whitespace,
+     * such as the non-breaking space that Windows-1252 exports often contain.
+     *
+     * @throws InvalidArgumentException if the value isn't valid UTF-8
+     */
+    private static function trim(string $value): string
+    {
+        return self::replace('/^\s+|\s+$/u', '', $value);
+    }
+
+    /**
+     * preg_replace(), but throwing instead of returning null. The patterns here use the u flag,
+     * which reads the value as UTF-8 and lets \s match Unicode whitespace. With that flag,
+     * a value that isn't valid UTF-8 makes preg_replace() fail.
+     *
+     * @throws InvalidArgumentException if the value isn't valid UTF-8
+     */
+    private static function replace(string $pattern, string $replacement, string $value): string
+    {
+        $result = preg_replace($pattern, $replacement, $value);
+        if ($result === null) {
+            throw new InvalidArgumentException('Value is not valid UTF-8: ' . preg_last_error_msg());
+        }
+
+        return $result;
+    }
+}
