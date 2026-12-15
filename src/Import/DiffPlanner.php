@@ -146,7 +146,6 @@ final class DiffPlanner
             return new PlannedRow($row, Action::Create, Reason::Ok, winsName: $winsName);
         }
 
-        // DateTimeImmutable objects compare as moments in time, so < and != work on them.
         $storedUpdatedAt = new DateTimeImmutable($enrolment['source_updated_at']);
         if ($row->sourceUpdatedAt < $storedUpdatedAt) {
             return new PlannedRow($row, Action::Skip, Reason::StaleSource);
@@ -207,7 +206,6 @@ final class DiffPlanner
         );
         $statement->execute(array_values(array_map(static fn (ValidatedRow $row): string => $row->email, $rows)));
 
-        // array_column() with null keeps whole rows, keyed by their email.
         return array_column($statement->fetchAll(), null, 'email');
     }
 
