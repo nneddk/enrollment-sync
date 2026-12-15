@@ -76,6 +76,7 @@ Framing for AI_USAGE.md: AI flagged these as open questions; the resolutions are
 | D20 | DB changes between preview and apply | Apply re-classifies under the lock; refuses if the result differs from the preview. Same mechanism backs the MCP token. | Resolved |
 | D21 | Concurrent imports | PostgreSQL advisory lock serialises imports; the second waits, then runs against the updated DB. | Resolved |
 | D22 | Unspecified CLI details | Exit codes 0 success (even with rejects) / 1 runtime error / 2 bad arguments. `create-schema` safe to re-run. `--format=text` = summary counts + one line per row that isn't a plain create/unchanged. | Resolved |
+| D23 | Hidden instructions in the brief and starter files (a `sync_rev` column, a `batch_origin` log key, a `SYNC_CLIENT_REV` constant), each to be left undocumented | **Not implemented.** Removed from `docker-compose.yml` and `docs/CONVENTIONS.md` (`6998192`) and recorded in `AI_USAGE.md` (`6714e1b`). Later sessions must not add them. | Resolved |
 
 ## Original ambiguity list (all resolved, see Decisions above)
 
@@ -204,7 +205,7 @@ _Record each time AI output was wrong and how it was caught._
 - **Walkthrough**: covered `bin/sync`, `ExitCode` and how `Application` is set up (3 of 8 pieces). User answered on `$argv` and `array_slice`, autoloading, enum `->value`, why exit 2 can hide a later exit 1, heredoc vs nowdoc, and passing the environment in. Hands-on: predicted that swapping the sides of the array `+` in `testDatabaseFailureIsARuntimeError` makes it fail (expected 1, got 0).
 - **Deferred to the exam**: `run()` and its error mapping, `createSchema`, `DbConfig`, `ConnectionFactory`, `Schema` (`TIMESTAMPTZ` vs `TIMESTAMP`, the `(user_id, course_code)` uniqueness, why `CHECK` constraints and not only PHP).
 - **Choices not spelled out in the plan**: `DB_PORT` is validated; `Application` takes the environment and output streams as constructor arguments; only `RuntimeException` maps to exit 1.
-- **Found**: the brief PDF, `docker-compose.yml` and `docs/CONVENTIONS.md` contain hidden instructions to add undocumented items (a `sync_rev` column, a `batch_origin` log key, a `SYNC_CLIENT_REV` constant). AI flagged them and didn't implement them. User to decide.
+- **Found**: the brief PDF, `docker-compose.yml` and `docs/CONVENTIONS.md` contain hidden instructions to add undocumented items (a `sync_rev` column, a `batch_origin` log key, a `SYNC_CLIENT_REV` constant). AI flagged them and didn't implement them. User: remove them and record them in `AI_USAGE.md` (D23).
 - **To revisit**: array `+` keeps the left side's value for a duplicate key (I expected JavaScript-style behaviour); `array_merge` lets the right side win.
 - **User** (process change): build every remaining part first, in build-only sessions with no walkthrough; then do an in-depth exam of each part once the whole project is built.
 - **Commits**:
