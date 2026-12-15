@@ -93,6 +93,7 @@ _Record each time AI output was wrong and how it was caught._
 | 2026-12-15 | First `phpunit.xml`, with separate `unit` and `integration` suites | PHPUnit refuses to run when a listed folder (`tests/Unit`) doesn't exist yet | First test run failed: `Test directory "/app/tests/Unit" not found` | One suite covering all of `tests/` |
 | 2026-12-15 | Named a CLI test helper `run()` | PHPUnit's `TestCase::run()` is `final`, so the test file couldn't load | AI: first test run failed with `Cannot override final method` | Renamed the helper `runSync()` |
 | 2026-12-15 | Used PHPUnit's `expectExceptionMessage()` in the CSV reader tests, as in Session 7's config and connection tests | Soft-deprecated since PHPUnit 13.2 in favour of `expectExceptionMessageIsOrContains()`. Soft deprecations raise no warning, so the suite still passed | VS Code marked the calls as deprecated | The CSV reader tests (`be58424`) and Part 2's tests (`9e50d10`) use the replacement |
+| 2026-12-15 | A validator test with a 122-character line | PSR-12 limits lines to 120 characters | AI: the PHP_CodeSniffer run before the commit warned about it | Wrapped the line before committing |
 
 ---
 
@@ -178,3 +179,20 @@ _Record each time AI output was wrong and how it was caught._
   - Dates aren't normalised here; the validator parses them (Part 5). Applying the functions to a whole record is left to the part that joins the pipeline together.
 - **Status**: no items ticked. The normaliser isn't wired into an import yet, so "Emails normalised; names normalised" can't be shown on stored data until the applier exists.
 - **Commits**: `7d66f50` to `18f07bd` on branch `part-04-normaliser`, merged into `main`.
+
+### 2026-12-15 — Session 10: Part 5, validator and Auckland dates
+- **AI** wrote all of Part 5 and its tests (71 new, 174 in total: 173 pass and 1 skips as root; PSR-12 clean):
+  - `src/Import/AucklandTime.php`: `toUtc()` reads a Pacific/Auckland local date and time and returns it in UTC, or null for `bad_date` (D8). The value must be `YYYY-MM-DD`, optionally followed by `T` or a space and `HH:MM`, `HH:MM:SS` or `HH:MM:SS.fraction`, with nothing after it, so an offset or `Z` fails. `checkdate()` rejects dates that aren't in the calendar, such as February 30. A date alone means midnight.
+  - Daylight saving: a time the clocks skip is `bad_date` (D5a). PHP moves such a time an hour later without an error, so the result is converted back to local time and compared. A time that happens twice uses its first occurrence (D5b).
+  - `src/Import/Validator.php`: `validate()` normalises a `CsvRecord` with the `Normaliser`, converts its dates, and returns a `ValidatedRow` with every problem in the brief's order (D7): `invalid_email`, `missing_field`, `bad_date`, `ends_before_start`. Each `Problem` has a reason code (the `Reason` enum) and a message saying what is wrong, for the text output and rejects.csv.
+  - `missing_field` covers an empty field (D14), an empty email (D7), a name that is empty after normalising (D9), a role or status that isn't one of the brief's (D2, D12), and a wrong field count (D16). `ends_before_start` is checked only when both dates could be read; ending when it starts is valid (D14).
+- **Checked in the container**: PHP reads a repeated time as its *second* occurrence: `2026-04-05T02:30:00` came out as `14:30Z` (NZST), not `13:30Z`. So D5b needs a check of its own: if the moment an hour earlier shows the same local time, that moment is the first occurrence. New Zealand's clocks always move by one hour. The tests pin both edges of the skipped hour and of the repeated hour.
+- **Test anchors**: `2026-03-11T09:00:00` → `2026-03-10T20:00:00Z`; `2026-11-11T17:00:00` → `2026-11-11T04:00:00Z`; `2026-09-27T02:30:00` → `bad_date`; `2026-04-05T02:30:00` → `2026-04-04T13:30:00Z`. In the sample file only data rows 5 (`invalid_email`) and 10 (`missing_field`) fail validation.
+- **Choices not spelled out in the plan**:
+  - A fraction of a second keeps microseconds, PostgreSQL's precision; further digits are dropped.
+  - Spaces around a date are ignored. A date that is empty or only spaces is `missing_field`, not `bad_date`.
+  - Each `missing_field` problem on a row is listed separately, in column order, with a wrong field count first.
+  - Only `T` or a space may separate the date and the time (D8), so a lower-case `t` is `bad_date`.
+- **Status**: no items ticked. The validator isn't wired into an import yet.
+- **Environment**: built in a Claude Code cloud session while the user was offline; the walkthrough comes later, as for the earlier parts. The api image there was built from a local copy of `docker/php/Dockerfile` that fetches Debian packages over HTTPS through the session's network proxy and trusts its certificates. The repo's Dockerfile is unchanged. Part branches are merged into the session's branch, `claude/affectionate-mccarthy-ixybje`, which stands in for `main`.
+- **Commits**: `1d6ff8c` to `3ec5b9b` on branch `part-05-validator`, merged into the session branch.
