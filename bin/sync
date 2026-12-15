@@ -1,0 +1,12 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use EnrolmentSync\Cli\Application;
+
+require dirname(__DIR__) . '/vendor/autoload.php';
+
+$app = new Application(getenv(), STDOUT, STDERR);
+
+exit($app->run(array_slice($argv, 1))->value);
