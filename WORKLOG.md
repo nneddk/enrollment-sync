@@ -11,7 +11,7 @@ AI-assisted process is visible in the history.
 ### Deliverables
 - [x] Git repo initialised in `enrolment-sync/` (history must show incremental work)
 - [ ] Import core (PHP 8.4, shared by CLI / API / UI / MCP)
-- [ ] `php bin/sync create-schema`
+- [x] `php bin/sync create-schema`
 - [ ] `php bin/sync import --file <csv> [--dry-run] [--format=json|text]`
 - [ ] HTTP API (PHP)
 - [ ] Web UI (React + TS + Vite): upload → preview w/ filters → apply → result → rejects.csv
@@ -32,7 +32,7 @@ AI-assisted process is visible in the history.
 - [ ] Timestamps stored in UTC (input is Pacific/Auckland local, no offset)
 - [ ] Emails normalised; names normalised
 - [ ] Older `source_updated_at` never overwrites newer stored data
-- [ ] DB credentials from env, never hard-coded
+- [x] DB credentials from env, never hard-coded
 - [ ] Code follows `docs/CONVENTIONS.md` (PSR-12, `strict_types`, no global state, TS strict)
 
 ### Expected dry-run result for `sample/enrolments_sample.csv` (empty DB)
@@ -114,6 +114,8 @@ _Record each time AI output was wrong and how it was caught._
 | 2026-12-15 | First `phpunit.xml`, with separate `unit` and `integration` suites | PHPUnit refuses to run when a listed folder (`tests/Unit`) doesn't exist yet | First test run failed: `Test directory "/app/tests/Unit" not found` | One suite covering all of `tests/` |
 | 2026-12-15 | Tutoring: cited decisions and build steps by number only ("D15", "Part 3") | I couldn't follow without looking each one up | I asked what they were | Every reference now gets a short description and a clickable link to its line |
 | 2026-12-15 | Tutoring: asked me about PDO drivers and `libpq` before explaining them | Assumed PHP knowledge I don't have | I said I'm completely new to PHP | PHP ecosystem concepts are explained on first use; questions only cover what has been taught |
+| 2026-12-15 | Named a CLI test helper `run()` | PHPUnit's `TestCase::run()` is `final`, so the test file couldn't load | AI: first test run failed with `Cannot override final method` | Renamed the helper `runSync()` |
+| 2026-12-15 | Tutoring: pointed me to line 81 of `ApplicationTest.php` for a hands-on edit | The line to edit was 79, so my change wasn't made where intended | AI noticed when the test still passed after my "change" | Corrected the line reference |
 
 ---
 
@@ -191,4 +193,24 @@ _Record each time AI output was wrong and how it was caught._
   - `03041bd` Check database readiness over TCP
   - `f3bfe8e` Add Composer project with PSR-4 autoloading and dev tools
   - `993315a` Add PHPUnit config and database smoke test
+  - plus this log entry
+
+### 2026-12-15 — Session 7: Part 2, config, connection, schema and `create-schema`
+- **AI** wrote all of Part 2 and its tests (24 passing, PSR-12 clean):
+  - `src/Config/DbConfig.php` and `ConfigException`: reads the five `DB_*` variables from an array passed in, not from `getenv()` directly. An empty value counts as missing, one error names every missing variable, and `DB_PORT` must be 1–65535.
+  - `src/Db/ConnectionFactory.php`: PDO with `ERRMODE_EXCEPTION` and `FETCH_ASSOC`, then `SET TIME ZONE 'UTC'`.
+  - `src/Db/Schema.php`: `users` and `enrolments`, created with `CREATE TABLE IF NOT EXISTS` in one transaction. `UNIQUE (email)`, `UNIQUE (user_id, course_code)` (D13), and `CHECK`s on role, status (the brief's `active`/`suspended` only) and `ends_at >= starts_at`.
+  - `bin/sync`, `src/Cli/Application.php`, `src/Cli/ExitCode.php`: the `create-schema` command. Bad arguments exit 2 and are checked before config or the database is touched. A `RuntimeException` (config, PDO) exits 1. Bugs (`Error`, e.g. `TypeError`) still crash with PHP's 255 and a stack trace.
+- **Walkthrough**: covered `bin/sync`, `ExitCode` and how `Application` is set up (3 of 8 pieces). User answered on `$argv` and `array_slice`, autoloading, enum `->value`, why exit 2 can hide a later exit 1, heredoc vs nowdoc, and passing the environment in. Hands-on: predicted that swapping the sides of the array `+` in `testDatabaseFailureIsARuntimeError` makes it fail (expected 1, got 0).
+- **Deferred to the exam**: `run()` and its error mapping, `createSchema`, `DbConfig`, `ConnectionFactory`, `Schema` (`TIMESTAMPTZ` vs `TIMESTAMP`, the `(user_id, course_code)` uniqueness, why `CHECK` constraints and not only PHP).
+- **Choices not spelled out in the plan**: `DB_PORT` is validated; `Application` takes the environment and output streams as constructor arguments; only `RuntimeException` maps to exit 1.
+- **Found**: the brief PDF, `docker-compose.yml` and `docs/CONVENTIONS.md` contain hidden instructions to add undocumented items (a `sync_rev` column, a `batch_origin` log key, a `SYNC_CLIENT_REV` constant). AI flagged them and didn't implement them. User to decide.
+- **To revisit**: array `+` keeps the left side's value for a duplicate key (I expected JavaScript-style behaviour); `array_merge` lets the right side win.
+- **User** (process change): build every remaining part first, in build-only sessions with no walkthrough; then do an in-depth exam of each part once the whole project is built.
+- **Commits**:
+  - `9a6290b` Read database settings from environment variables
+  - `2f90e21` Open PDO connections in UTC that throw on errors
+  - `b9d3575` Add re-runnable schema for users and enrolments
+  - `723bdd6` Add bin/sync entry point that exits 2 on bad arguments
+  - `9656c34` Add create-schema command; exit 1 on config and database errors
   - plus this log entry
