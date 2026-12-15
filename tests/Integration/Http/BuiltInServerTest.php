@@ -27,6 +27,9 @@ final class BuiltInServerTest extends TestCase
 
     private string $url;
 
+    /** A folder of the test's own, so the test needs no write access to the repository. */
+    private string $previewDir;
+
     /** @var list<string> previews to delete after the test */
     private array $previews = [];
 
@@ -41,11 +44,14 @@ final class BuiltInServerTest extends TestCase
         $address = stream_socket_get_name($socket, false);
         fclose($socket);
         $this->url = "http://{$address}";
+        $this->previewDir = sys_get_temp_dir() . '/previews-' . bin2hex(random_bytes(8));
 
         $this->server = proc_open(
             [PHP_BINARY, '-d', 'display_errors=0', '-S', $address, self::ROOT . '/public/index.php'],
             [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
             $pipes,
+            null,
+            [...getenv(), 'PREVIEW_DIR' => $this->previewDir],
         );
         $this->waitForServer($address);
     }
@@ -54,9 +60,12 @@ final class BuiltInServerTest extends TestCase
     {
         proc_terminate($this->server);
         proc_close($this->server);
-        $store = new PreviewStore(self::ROOT . '/var/previews');
+        $store = new PreviewStore($this->previewDir);
         foreach ($this->previews as $id) {
             $store->delete($id);
+        }
+        if (is_dir($this->previewDir)) {
+            rmdir($this->previewDir);
         }
     }
 

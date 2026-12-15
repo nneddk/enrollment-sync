@@ -19,6 +19,6 @@ use EnrolmentSync\Http\Request;
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 Api::create(
-    new PreviewStore(dirname(__DIR__) . '/var/previews'),
+    new PreviewStore(getenv('PREVIEW_DIR') ?: dirname(__DIR__) . '/var/previews'),
     static fn () => ConnectionFactory::create(DbConfig::fromEnvironment(getenv())),
 )->handle(Request::fromGlobals())->send();

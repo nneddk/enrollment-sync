@@ -150,10 +150,10 @@ docker compose run --rm api vendor/bin/phpunit
 ```
 
 One test checks a file without read permission. It's skipped when the tests run as root, as
-they do above. To run it, run its file as another user:
+they do above. To run it, run the suite as another user:
 
 ```bash
-docker compose run --rm --user www-data api vendor/bin/phpunit --cache-directory /tmp/phpunit tests/Unit/Csv/CsvReaderTest.php
+docker compose run --rm --user www-data api vendor/bin/phpunit --cache-directory /tmp/phpunit
 ```
 
 The memory tests generate a messy 200,000-row file and import it under `memory_limit=128M`, as
@@ -191,6 +191,7 @@ docker compose run --rm web npm run build
 | `DB_USER` | CLI and API | `${DB_USER:-sync}` |
 | `DB_PASSWORD` | CLI and API | `${DB_PASSWORD:-sync}` |
 | `PHP_CLI_SERVER_WORKERS` | PHP's built-in server | `4`: other requests are answered while an import runs |
+| `PREVIEW_DIR` | API | Not set: previews go in `var/previews` in the repository |
 | `API_PROXY_TARGET` | Vite's dev server, which forwards `/api` there | `http://api:8080`; `http://localhost:8080` when Vite runs outside Docker |
 
 - The code has no database defaults: all five `DB_*` variables must be set, and the error
@@ -207,8 +208,8 @@ change (`docker compose build api`):
 - `memory_limit = 128M`
 - `upload_max_filesize = 64M` and `post_max_size = 65M`: the largest file the API accepts.
 
-Previews are stored as files in `var/previews/{id}/`: the upload, its planned rows and a
-summary. Nothing removes old previews; delete their folders by hand.
+Previews are stored as files in `var/previews/{id}/`, or `$PREVIEW_DIR/{id}/`: the upload,
+its planned rows and a summary. Nothing removes old previews; delete their folders by hand.
 
 ## How it works
 
