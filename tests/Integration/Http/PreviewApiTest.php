@@ -260,6 +260,73 @@ final class PreviewApiTest extends TestCase
         self::assertSame([404, '{"error":"Preview not found."}'], [$badId->status, $badId->body]);
     }
 
+    public function testAppliesAPreview(): void
+    {
+        $preview = $this->json($this->upload(self::SAMPLE));
+
+        $response = $this->apply($preview['id'], json_encode(['planHash' => $preview['planHash']]));
+
+        self::assertSame(200, $response->status);
+        self::assertSame([
+            'counts' => ['create' => 32, 'update' => 0, 'unchanged' => 0, 'skip' => 2, 'conflict' => 2],
+            'planHash' => $preview['planHash'],
+        ], $this->json($response));
+        self::assertSame(32, $this->pdo->query('SELECT count(*) FROM enrolments')->fetchColumn());
+    }
+
+    public function testRefusesToApplyWhenTheDatabaseChangedSinceThePreview(): void
+    {
+        $preview = $this->json($this->upload(self::SAMPLE));
+        (new Applier($this->pdo))->apply(self::SAMPLE);
+        $this->pdo->exec("UPDATE enrolments SET status = 'suspended'");
+
+        $response = $this->apply($preview['id'], json_encode(['planHash' => $preview['planHash']]));
+
+        self::assertSame(409, $response->status);
+        self::assertSame(
+            '{"error":"The import has changed since it was previewed. Preview the file again before applying it."}',
+            $response->body,
+        );
+        $suspended = $this->pdo->query("SELECT count(*) FROM enrolments WHERE status = 'suspended'")->fetchColumn();
+        self::assertSame(32, $suspended);
+    }
+
+    public function testRefusesToApplyWithAnotherPlanHash(): void
+    {
+        $id = $this->json($this->upload(self::SAMPLE))['id'];
+
+        $response = $this->apply($id, json_encode(['planHash' => str_repeat('0', 64)]));
+
+        self::assertSame(409, $response->status);
+        self::assertSame(0, $this->pdo->query('SELECT count(*) FROM enrolments')->fetchColumn());
+    }
+
+    public function testAsksForThePlanHash(): void
+    {
+        $id = $this->json($this->upload(self::SAMPLE))['id'];
+
+        foreach (['', 'not json', '{}', '{"planHash":42}', '["abc"]'] as $body) {
+            $response = $this->apply($id, $body);
+            self::assertSame(400, $response->status, $body);
+            self::assertSame(
+                '{"error":"Send the plan hash of the preview: {\\"planHash\\": \\"...\\"}."}',
+                $response->body,
+            );
+        }
+    }
+
+    public function testCannotApplyAnUnknownPreview(): void
+    {
+        $response = $this->apply(str_repeat('a', 32), '{"planHash":"abc"}');
+
+        self::assertSame(404, $response->status);
+    }
+
+    private function apply(string $id, string $body): Response
+    {
+        return $this->api->handle(new Request('POST', "/api/previews/{$id}/apply", body: $body));
+    }
+
     private function get(string $url): Response
     {
         parse_str((string) parse_url($url, PHP_URL_QUERY), $query);

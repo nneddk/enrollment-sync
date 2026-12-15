@@ -9,7 +9,9 @@ use Closure;
 use EnrolmentSync\Csv\CsvException;
 use EnrolmentSync\Csv\CsvReader;
 use EnrolmentSync\Import\Action;
+use EnrolmentSync\Import\Applier;
 use EnrolmentSync\Import\DiffPlanner;
+use EnrolmentSync\Import\PlanChangedException;
 use EnrolmentSync\Import\Reason;
 use PDO;
 use RuntimeException;
@@ -123,6 +125,29 @@ final class PreviewController
             'total' => $total,
             'pages' => max(1, (int) ceil($total / self::PAGE_SIZE)),
         ]);
+    }
+
+    /**
+     * POST /api/previews/{id}/apply, with the preview's plan hash: {"planHash": "..."}. Applies the
+     * stored file, unless its plan is no longer the one the user saw (D20).
+     */
+    public function apply(Request $request, string $id): Response
+    {
+        $this->store->readMeta($id);
+        $body = json_decode($request->body, true);
+        $planHash = is_array($body) ? $body['planHash'] ?? null : null;
+        if (!is_string($planHash) || $planHash === '') {
+            throw new HttpException(400, 'Send the plan hash of the preview: {"planHash": "..."}.');
+        }
+
+        try {
+            $path = $this->store->path($id, PreviewStore::UPLOAD);
+            $result = (new Applier(($this->connect)()))->apply($path, $planHash);
+        } catch (PlanChangedException $e) {
+            throw new HttpException(409, $e->getMessage());
+        }
+
+        return Response::json(['counts' => $result->counts, 'planHash' => $result->planHash]);
     }
 
     /**
