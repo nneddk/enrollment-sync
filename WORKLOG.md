@@ -59,8 +59,25 @@ Framing for AI_USAGE.md: AI flagged these as open questions; the resolutions are
 | D4 | Precedence of in-file checks | **Validation → key check → role conflict.** Key check: same email+course+role as the first occurrence → `stale_source` if older, else `duplicate_in_file` (both `skip`). Then `role_conflict_in_file` (`conflict`). A same-role duplicate inside a role-conflict group is `skip`, not `conflict`. (User first proposed duplicate → stale; changed after AI noted stale would be unreachable.) | Resolved |
 | D5a | Non-existent Auckland local time (DST spring-forward gap) | User: `bad_date`. Needs an explicit check: PHP `DateTime` silently shifts these forward instead of erroring. | Resolved |
 | D5b | Ambiguous Auckland local time (DST fall-back, occurs twice) | **Accept; use the first occurrence (NZDT, +13:00).** | Resolved |
+| D6 | Duplicate with equal `source_updated_at` | `duplicate_in_file` (follows from D4). | Resolved |
+| D7 | Row fails several validation checks | Brief's listed order: `invalid_email` → `missing_field` → `bad_date` → `ends_before_start`. Empty email = `missing_field`. JSON shows the first; text output and rejects.csv list every problem on the row. | Resolved |
+| D8 | Date formats | Accept `YYYY-MM-DD` + `T`/space + `HH:MM[:SS[.fraction]]`, and date-only (= 00:00). Impossible dates (Feb 30) and non-ISO formats → `bad_date`. **Explicit offset/`Z` → `bad_date`** (brief: "no offset"). (AI recommended honouring offsets; user chose the letter of the brief.) | Resolved |
+| D9 | Name normalisation | Trim, collapse whitespace, Unicode NFC, strip control chars. Title-case only names that are ALL CAPS or all lowercase; mixed case kept as given. Empty after normalising → `missing_field`. Known limit: all-lowercase `mcdonald` → `Mcdonald`. | Resolved |
+| D10 | Same email, different names | One person per email. Name from the newest valid row wins; tie → first occurrence. Same never-older rule against the DB. | Resolved |
+| D11 | Email normalisation | Trim + lowercase whole address; validate with `filter_var` (Unicode allowed). No Gmail dot/plus folding. | Resolved |
+| D12 | course_code / role / status | Trim all; role and status case-insensitive; course_code uppercased. Invalid role/status → `missing_field` (D2). | Resolved |
+| D13 | Enrolment identity | Email + course. Role is an updatable field; a newer file changing a role → `update`. | Resolved |
+| D14 | Required fields | All 9 brief columns required. `ends_at == starts_at` is valid. Extra columns (e.g. `notes`) ignored. | Resolved |
+| D15 | File format | Header required; columns matched by name (case-insensitive, any order, BOM stripped). Missing required column → whole file rejected. Delimiter detected from header (`,` `;` tab). Non-UTF-8 → converted from Windows-1252. | Resolved |
+| D16 | Malformed rows / line numbers | `line` = data record number (a multi-line quoted field is one row). Wrong column count → `missing_field`. Blank lines skipped but counted (line N = spreadsheet row N+1). | Resolved |
+| D17 | Row vs stored data | Older → `skip` / `stale_source`. Equal timestamp + different data → `update`. Same data → `unchanged`. | Resolved |
+| D18 | Reason for update/unchanged | `ok`. Changed fields shown in text output and UI, not JSON (shape is fixed). | Resolved |
+| D19 | rejects.csv contents | **Every row not applied: all `skip` and `conflict` rows**, including `duplicate_in_file` and `stale_source`. Original columns + `line`, `reason`, `problems`. (AI suggested excluding duplicate/stale; user chose a complete report.) | Resolved |
+| D20 | DB changes between preview and apply | Apply re-classifies under the lock; refuses if the result differs from the preview. Same mechanism backs the MCP token. | Resolved |
+| D21 | Concurrent imports | PostgreSQL advisory lock serialises imports; the second waits, then runs against the updated DB. | Resolved |
+| D22 | Unspecified CLI details | Exit codes 0 success (even with rejects) / 1 runtime error / 2 bad arguments. `create-schema` safe to re-run. `--format=text` = summary counts + one line per row that isn't a plain create/unchanged. | Resolved |
 
-## Open ambiguities (candidates for DECISIONS.md)
+## Original ambiguity list (all resolved, see Decisions above)
 
 1. **Removals**: "DB must match the file" implies deleting enrolments not in the file, but the action list has no `delete`. How are removals shown in the preview? Is a file a full snapshot or scoped to its courses?
 2. **Invalid role/status values** (e.g. `tutor`, `Student`): no matching reason code. Map to an existing code or normalise case?
@@ -121,3 +138,11 @@ _Record each time AI output was wrong and how it was caught._
 - **AI**: Committed the untouched starter files (`a0aeaef`), then this log as a separate commit.
 - **AI**: Added remote `origin` → https://github.com/nneddk/enrollment-sync.git (empty at the time). Renamed local branch `master` → `main`. Not pushed yet (user: hold off pushing).
 - **AI**: Git warned that LF line endings will become CRLF because `core.autocrlf` is on. CRLF endings would break the `bin/sync` shebang and shell scripts inside the Linux containers. Add a `.gitattributes` forcing LF before writing any scripts.
+
+### 2026-12-15 — Session 4: Remaining decisions
+- **AI**: Proposed resolutions for the remaining ambiguities plus five new ones (D6–D22).
+- **User**: Accepted all except two:
+  - Date offsets (D8): chose `bad_date`, the letter of the brief.
+  - rejects.csv (D19): chose to include every skip and conflict row.
+- **AI**: Checked local tooling. Node 22 and npm are installed. PHP, Composer and Docker are not found, so work has to run in Docker or needs a local PHP 8.4 install.
+- **Next**: architecture plan approval.
