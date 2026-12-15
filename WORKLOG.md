@@ -25,7 +25,7 @@ and `DECISIONS.md`.
 - [x] Dry-run JSON is exactly `{"rows":[{"line":1,"action":"create","reason":"ok"}]}`
 - [x] `line` = 1-based data row, header excluded
 - [x] Dry run writes nothing to the DB
-- [ ] 200,000-row file imports with `memory_limit=128M`
+- [x] 200,000-row file imports with `memory_limit=128M`
 - [x] Re-importing the same file changes nothing
 - [x] Two concurrent imports don't corrupt data
 - [x] Timestamps stored in UTC (input is Pacific/Auckland local, no offset)
@@ -98,6 +98,8 @@ _Record each time AI output was wrong and how it was caught._
 | 2026-12-15 | The diff planner's first name check looked the stored user up by email for every row in the batch | Rows that share the winner's email got the user too, so a row that doesn't win the name could still count a name change (against D10) | AI: its own test `testIgnoresTheNameOnARowThatDoesNotWinIt` failed before the commit | Only the row that wins the name gets the stored user (`5b508d7`) |
 | 2026-12-15 | The first version of the import command's sample test | Its quotes were escaped twice (`\\"` for `\"`), so PHP couldn't parse the test file | AI: the first test run failed with `syntax error, unexpected identifier "line"` | Fixed the escapes before committing |
 | 2026-12-15 | The text format test, written with the problem messages for sample rows 5 and 10 guessed rather than read from the file | Guessed a different bad email for row 5, and `email` instead of `last_name` as row 10's empty field | AI: checked the sample's rows before running the test | Took the values from the sample file before committing |
+| 2026-12-15 | Committed the 200,000-row generator before reading the PHP_CodeSniffer result | One line was 123 characters, over PSR-12's 120 | AI: read the warning just after the commit, which wasn't pushed yet | Wrapped the line and amended the commit before pushing |
+| 2026-12-15 | An XML comment in `phpunit.xml` containing `--group slow` | XML comments can't contain `--`, so PHPUnit couldn't read its configuration | AI: the first slow-group run stopped with `Double hyphen within comment` | Reworded the comment |
 
 ---
 
@@ -278,3 +280,26 @@ _Record each time AI output was wrong and how it was caught._
   - A database login error names the host and the database user (`password authentication failed for user "sync"`), as `psql` does; the password never appears. Left for the user to confirm.
 - **Status**: ticked the `import` deliverable and the hard requirements on the exact dry-run JSON, `line` numbering and the dry run writing nothing.
 - **Commits**: `f308163` to `e59d029` on branch `part-09-cli-import`, merged into the session branch.
+
+### 2026-12-15 — Session 15: Part 10, 200k-row memory proof
+- **AI** wrote all of Part 10: 2 slow tests, left out of the default run, which still has 249 tests (248 pass and 1 skips as root; PSR-12 clean).
+  - `tests/Slow/generate-messy-csv.php <output.csv> [rows]`: writes a 200,000-row file, the same on every run (a seeded random generator). It has a byte-order mark, CRLF line endings and a blank line every 5,000 rows. The rows mix:
+    - valid rows, four courses per user, with one row in twenty giving the user another first name;
+    - duplicates, stale copies and role conflicts of recent rows;
+    - bad emails;
+    - bad dates: an impossible date, a time in the daylight-saving gap, a wrong format, an end before the start;
+    - missing fields: an empty field, an unknown role or status, a row a field short;
+    - names in Windows-1252 bytes;
+    - valid rows written untidily: upper case and spaces in emails, extra spaces in names, quoted fields with commas, UTF-8 accents (one decomposed), a line break inside a quoted field.
+  - `tests/Slow/LargeImportTest.php`, in the `slow` group, which `phpunit.xml` leaves out unless asked for: `docker compose run --rm api vendor/bin/phpunit --group slow`. Each test generates the file, then runs the real `bin/sync import` in a process of its own under `php -d memory_limit=128M`. `tests/Slow/report-peak-memory.php`, loaded with `auto_prepend_file`, reports the peak. The tests check that the exit code is 0, the peak is below 128 MiB, the JSON holds all 200,000 rows and every reason appears. For the real import they also check that the number of enrolments stored equals the number of creates.
+- **Results**: the dry run peaks at 43.0 MiB (13 s), and the import also at 43.0 MiB (20 s). The rows come out as 165,926 create, 26,262 skip and 7,812 conflict.
+- **Where the memory goes**: nearly all of it to pass 1. The in-file classifier's two maps (`email\0course\0role` → first timestamp, `email\0course` → first line) take about 240 bytes per distinct row once PHP's per-entry overhead is counted: 46 MiB for 200,000 rows, measured separately. That is the whole peak. After pass 1 only the outcome string is kept, one byte per line (0.3 MiB). Pass 2 holds one batch of 1,000 rows, and the output is streamed.
+- **At 2 million rows**: the maps would need about 420 MiB (measured). A 2-million-row import stopped after 13 s, in pass 1 (`InFileClassifier.php` line 88), with `Allowed memory size of 134217728 bytes exhausted`. The exit code was 255 and nothing was written. PHP prints that fatal error on stdout. Going that far would need pass 1's maps out of PHP's memory: for example, COPY the keys into a temporary table and let PostgreSQL group them, or sort them on disk.
+- **Memory problems found**: none, so nothing was changed in `src/`.
+- **Found, not fixed (outside this part; left for the user)**: in one run the import took 166 s instead of 20 s. Measured cause: every enrolment insert runs PostgreSQL's foreign-key check (`SELECT 1 FROM users WHERE id = $1`), whose plan is cached for the session. If the stored statistics say `users` is tiny (after autovacuum has analysed a small table, for example once a file of more than about 50 rows has been imported), the cached plan is a sequential scan. Inside one import's transaction the table then grows to 45,000 users, and every check scans all of them. Reproduced: import the sample, `ANALYZE`, then import the 200,000-row file: 163 s. In psql, 5,000 inserts against 50,000 users take 8.9 s with that plan, 58 ms with `SET LOCAL plan_cache_mode = force_custom_plan` in the transaction, and 29 ms on a never-analysed table. A fresh database isn't affected.
+- **Choices not spelled out in the plan**:
+  - The generator lives in `tests/Slow`, as a test fixture. Seeded, so every run tests the same file.
+  - The tests run the real command in its own process, so PHPUnit's own memory doesn't count, and they report `memory_get_peak_usage(true)`, the figure `memory_limit` is checked against.
+  - The group is left out of the default run because it takes 35 s or more.
+- **Status**: ticked the hard requirement on the 200,000-row file under `memory_limit=128M`.
+- **Commits**: `fb21aaf` to `cf6138d` on branch `part-10-memory-proof`, merged into the session branch.
