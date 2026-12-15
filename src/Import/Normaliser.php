@@ -26,6 +26,38 @@ final class Normaliser
     }
 
     /**
+     * Trims and uppercases, so " cs101" and "CS101" are the same course (D12).
+     *
+     * @throws InvalidArgumentException if the value isn't valid UTF-8
+     */
+    public static function courseCode(string $courseCode): string
+    {
+        return mb_strtoupper(self::trim($courseCode), 'UTF-8');
+    }
+
+    /**
+     * Trims and lowercases, so "Teacher " is read as "teacher" (D12). Whether it is one of the
+     * brief's roles is the validator's job (D2).
+     *
+     * @throws InvalidArgumentException if the value isn't valid UTF-8
+     */
+    public static function role(string $role): string
+    {
+        return mb_strtolower(self::trim($role), 'UTF-8');
+    }
+
+    /**
+     * Trims and lowercases, so "Active" is read as "active" (D12). Whether it is one of the
+     * brief's statuses is the validator's job (D2).
+     *
+     * @throws InvalidArgumentException if the value isn't valid UTF-8
+     */
+    public static function status(string $status): string
+    {
+        return mb_strtolower(self::trim($status), 'UTF-8');
+    }
+
+    /**
      * Removes whitespace from both ends. Unlike PHP's trim(), this includes Unicode whitespace,
      * such as the non-breaking space that Windows-1252 exports often contain.
      *

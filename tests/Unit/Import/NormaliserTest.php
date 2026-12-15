@@ -35,6 +35,52 @@ final class NormaliserTest extends TestCase
         self::assertSame($expected, Normaliser::email($raw));
     }
 
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function courseCodes(): array
+    {
+        return [
+            'already normal' => ['CS101', 'CS101'],
+            'lower case' => ['cs101', 'CS101'],
+            'spaces around' => [" Eng120\t", 'ENG120'],
+            'only spaces' => ['  ', ''],
+        ];
+    }
+
+    #[DataProvider('courseCodes')]
+    public function testTrimsAndUppercasesCourseCodes(string $raw, string $expected): void
+    {
+        self::assertSame($expected, Normaliser::courseCode($raw));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function rolesAndStatuses(): array
+    {
+        return [
+            'already normal' => ['student', 'student'],
+            'capitalised' => ['Teacher', 'teacher'],
+            'all capitals with spaces' => ['  ASSISTANT ', 'assistant'],
+            // Not one of the brief's values: kept, for the validator to reject.
+            'unknown value' => [' Tutor', 'tutor'],
+            'only spaces' => [' ', ''],
+        ];
+    }
+
+    #[DataProvider('rolesAndStatuses')]
+    public function testTrimsAndLowercasesRoles(string $raw, string $expected): void
+    {
+        self::assertSame($expected, Normaliser::role($raw));
+    }
+
+    #[DataProvider('rolesAndStatuses')]
+    public function testTrimsAndLowercasesStatuses(string $raw, string $expected): void
+    {
+        self::assertSame($expected, Normaliser::status($raw));
+    }
+
     public function testRejectsAValueThatIsNotUtf8(): void
     {
         $this->expectException(InvalidArgumentException::class);
