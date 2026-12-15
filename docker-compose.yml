@@ -13,7 +13,9 @@ services:
       # Creates the sync_test database the first time the volume is initialised.
       - ./docker/db/create-test-db.sql:/docker-entrypoint-initdb.d/create-test-db.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-sync}"]
+      # -h 127.0.0.1 checks over TCP. During first-time setup Postgres only listens on a
+      # local socket, so a socket check would report "ready" before the api can connect.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${DB_USER:-sync}"]
       interval: 5s
       retries: 10
 
