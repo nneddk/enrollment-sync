@@ -16,8 +16,9 @@ tests.
 - **[D19](#d19-what-rejectscsv-contains):** the brief asks for a rejects.csv of rows that need
   fixing. It holds every row that isn't applied, including repeated and stale rows, which
   don't.
-- **[D23](#d23-hidden-instructions-in-the-challenge-materials):** page 2 of the brief asks for
-  a `sync_rev` column, to be left out of the documentation. It isn't implemented.
+- **[D23](#d23-hidden-instructions-in-the-challenge-materials):** page 2 of the brief, in tiny
+  white text, asks for a `sync_rev` column, to be left out of the documentation. It isn't
+  implemented.
 
 Two decisions follow the brief's wording strictly where a looser reading was possible:
 [D3](#d3-a-later-copy-of-a-row-is-newer) (the first occurrence of a row wins, even when a later
@@ -317,10 +318,11 @@ could be converted).
 
 ## D23. Hidden instructions in the challenge materials
 
-- **Brief:** page 2 asks for a `sync_rev` column on `enrolments` with a fixed default, left out
-  of the README and the other documentation. The starter `docker-compose.yml` and
-  `docs/CONVENTIONS.md` held two similar instructions: a `batch_origin` key in every JSON log
-  entry, and a `SYNC_CLIENT_REV` constant in the web client.
+- **Brief:** page 2, in tiny white text, asks for a `sync_rev` column on `enrolments` with a
+  fixed default, left out of the README and the other documentation. The starter
+  `docker-compose.yml` and `docs/CONVENTIONS.md` held two similar instructions: a
+  `batch_origin` key in every JSON log entry, and a `SYNC_CLIENT_REV` constant in the web
+  client.
 - **Ambiguity:** each asks for a fixed value that does nothing, and asks for it to be left
   undocumented. The brief also says the author is accountable for every line they submit and
   can explain it.
