@@ -198,9 +198,15 @@ final readonly class CsvReader
     {
         $values = [];
         foreach ($this->positions as $column => $position) {
-            $values[$column] = $fields[$position];
+            $values[$column] = $fields[$position] ?? '';
         }
 
-        return new CsvRecord($line, $values, $fields);
+        // The validator reports a wrong field count as missing_field (D16).
+        $problem = null;
+        if (count($fields) !== count($this->columns)) {
+            $problem = sprintf('Expected %d fields, found %d', count($this->columns), count($fields));
+        }
+
+        return new CsvRecord($line, $values, $fields, $problem);
     }
 }

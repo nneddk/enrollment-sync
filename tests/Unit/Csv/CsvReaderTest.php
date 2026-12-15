@@ -48,6 +48,7 @@ final class CsvReaderTest extends TestCase
         self::assertSame('', $records[0]->raw[9]);
         // Data row 10 has an empty last_name.
         self::assertSame('', $records[9]->values['last_name']);
+        self::assertSame([], array_filter($records, static fn (CsvRecord $record): bool => $record->problem !== null));
     }
 
     /**
@@ -199,6 +200,26 @@ final class CsvReaderTest extends TestCase
         );
 
         self::assertSame([4], self::lines($records));
+    }
+
+    public function testFlagsARecordWithTooFewFields(): void
+    {
+        $short = substr(self::ROW, 0, (int) strrpos(self::ROW, ','));
+        $records = $this->readCsv(self::HEADER . "\n" . $short . "\n");
+
+        self::assertSame('Expected 9 fields, found 8', $records[0]->problem);
+        self::assertSame('active', $records[0]->values['status']);
+        self::assertSame('', $records[0]->values['source_updated_at']);
+    }
+
+    public function testFlagsARecordWithTooManyFields(): void
+    {
+        $records = $this->readCsv(self::HEADER . "\n" . self::ROW . ",extra\n" . self::ROW . "\n");
+
+        self::assertSame('Expected 9 fields, found 10', $records[0]->problem);
+        self::assertSame('2026-02-02T08:00:00', $records[0]->values['source_updated_at']);
+        self::assertSame(['extra'], array_slice($records[0]->raw, 9));
+        self::assertNull($records[1]->problem);
     }
 
     public function testAQuoteInsideAQuotedFieldIsWrittenTwice(): void
