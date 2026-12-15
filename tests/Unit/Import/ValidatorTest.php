@@ -186,6 +186,53 @@ final class ValidatorTest extends TestCase
         self::assertNull(Validator::validate(self::record(['ends_at' => '2026-02-30']))->endsAt);
     }
 
+    public function testReportsAnEnrolmentThatEndsBeforeItStarts(): void
+    {
+        $row = Validator::validate(self::record(['starts_at' => '2026-11-02', 'ends_at' => '2026-11-01T23:59:59']));
+
+        self::assertSame(['ends_before_start'], self::reasons($row));
+        self::assertSame(['ends_at is before starts_at'], self::messages($row));
+    }
+
+    public function testAcceptsAnEnrolmentThatEndsWhenItStarts(): void
+    {
+        $row = Validator::validate(self::record([
+            'starts_at' => '2026-11-02T09:00',
+            'ends_at' => '2026-11-02 09:00:00',
+        ]));
+
+        self::assertTrue($row->isValid());
+    }
+
+    public function testComparesDatesOnlyWhenBothCanBeRead(): void
+    {
+        $row = Validator::validate(self::record(['starts_at' => '2026-02-30', 'ends_at' => '2026-01-01']));
+
+        self::assertSame(['bad_date'], self::reasons($row));
+    }
+
+    public function testListsEveryProblemInTheBriefsOrder(): void
+    {
+        $row = Validator::validate(self::record([
+            'email' => 'jane@example',
+            'last_name' => '',
+            'role' => 'tutor',
+            'starts_at' => '2026-11-02',
+            'ends_at' => '2026-03-02',
+        ]));
+        self::assertSame(
+            ['invalid_email', 'missing_field', 'missing_field', 'ends_before_start'],
+            self::reasons($row),
+        );
+
+        $row = Validator::validate(self::record([
+            'source_updated_at' => 'yesterday',
+            'status' => '',
+            'email' => 'jane@example',
+        ]));
+        self::assertSame(['invalid_email', 'missing_field', 'bad_date'], self::reasons($row));
+    }
+
     /**
      * @param array<string, string> $values the values to change in a valid record
      */

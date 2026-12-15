@@ -46,6 +46,7 @@ final class Validator
             ...self::checkEmail($fields['email']),
             ...self::checkRequiredFields($record, $fields),
             ...self::checkDates($fields, $dates),
+            ...self::checkOrder($dates['starts_at'], $dates['ends_at']),
         ];
 
         return new ValidatedRow(
@@ -128,6 +129,20 @@ final class Validator
         }
 
         return $problems;
+    }
+
+    /**
+     * Ending when it starts is allowed (D14). Checked only when both dates could be read.
+     *
+     * @return list<Problem>
+     */
+    private static function checkOrder(?DateTimeImmutable $startsAt, ?DateTimeImmutable $endsAt): array
+    {
+        if ($startsAt === null || $endsAt === null || $endsAt >= $startsAt) {
+            return [];
+        }
+
+        return [new Problem(Reason::EndsBeforeStart, 'ends_at is before starts_at')];
     }
 
     /**

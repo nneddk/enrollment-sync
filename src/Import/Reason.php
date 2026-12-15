@@ -12,4 +12,5 @@ enum Reason: string
     case InvalidEmail = 'invalid_email';
     case MissingField = 'missing_field';
     case BadDate = 'bad_date';
+    case EndsBeforeStart = 'ends_before_start';
 }
