@@ -83,6 +83,9 @@ final class Application
         // Problems with the file are reported before the database is touched.
         CsvReader::open($options->file);
         $pdo = ConnectionFactory::create(DbConfig::fromEnvironment($this->env));
+        if (!Schema::exists($pdo)) {
+            throw new RuntimeException("The database tables don't exist yet. Run: php bin/sync create-schema");
+        }
         $output = match ($options->format) {
             'json' => new JsonOutput($this->stdout),
             'text' => new TextOutput($this->stdout, $options->dryRun),

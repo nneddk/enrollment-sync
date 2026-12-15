@@ -37,6 +37,15 @@ final class SchemaTest extends TestCase
         self::assertSame(['enrolments', 'users'], $tables);
     }
 
+    public function testKnowsWhetherTheTablesExist(): void
+    {
+        self::assertFalse(Schema::exists($this->pdo));
+
+        Schema::create($this->pdo);
+
+        self::assertTrue(Schema::exists($this->pdo));
+    }
+
     public function testRejectsASecondUserWithTheSameEmail(): void
     {
         Schema::create($this->pdo);

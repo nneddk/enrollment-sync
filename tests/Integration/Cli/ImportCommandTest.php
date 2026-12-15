@@ -185,6 +185,20 @@ final class ImportCommandTest extends TestCase
         self::assertSame('', $this->stdoutText());
     }
 
+    public function testExplainsAMissingSchema(): void
+    {
+        $this->pdo->exec('DROP TABLE enrolments, users');
+
+        $exitCode = $this->runSync(['import', '--file', self::SAMPLE, '--dry-run']);
+
+        self::assertSame(ExitCode::RuntimeError, $exitCode);
+        self::assertSame(
+            "Error: The database tables don't exist yet. Run: php bin/sync create-schema\n",
+            $this->stderrText(),
+        );
+        self::assertSame('', $this->stdoutText());
+    }
+
     /**
      * @param list<string> $args
      * @param array<string, string>|null $env defaults to the real environment
