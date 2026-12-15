@@ -21,4 +21,7 @@ enum InFileOutcome: string
 
     /** The same email, course and role as an earlier row, and not older: skip / duplicate_in_file. */
     case DuplicateInFile = 'd';
+
+    /** The first row with its role, in an email and course that has more than one: conflict / role_conflict_in_file. */
+    case RoleConflict = 'c';
 }

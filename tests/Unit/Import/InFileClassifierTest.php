@@ -73,6 +73,49 @@ final class InFileClassifierTest extends TestCase
         self::assertSame(InFileOutcome::DuplicateInFile, $classifier->outcome(2));
     }
 
+    public function testMarksBothRolesOfARoleConflictAsConflicts(): void
+    {
+        $classifier = InFileClassifier::scan([
+            self::row(1, 'ana@example.com', 'ENG120', 'assistant'),
+            self::row(2, 'ben@example.com', 'ENG120', 'student'),
+            self::row(3, 'ana@example.com', 'ENG120', 'teacher'),
+        ]);
+
+        self::assertSame(
+            [InFileOutcome::RoleConflict, InFileOutcome::Passed, InFileOutcome::RoleConflict],
+            self::outcomes($classifier, 3),
+        );
+    }
+
+    public function testMarksEveryRoleOfARoleConflictAsConflicts(): void
+    {
+        $classifier = InFileClassifier::scan([
+            self::row(1, 'ana@example.com', 'ENG120', 'assistant'),
+            self::row(2, 'ana@example.com', 'ENG120', 'teacher'),
+            self::row(3, 'ana@example.com', 'ENG120', 'student'),
+        ]);
+
+        self::assertSame(array_fill(0, 3, InFileOutcome::RoleConflict), self::outcomes($classifier, 3));
+    }
+
+    public function testSkipsARepeatedRoleInsideARoleConflict(): void
+    {
+        $classifier = InFileClassifier::scan([
+            self::row(1, 'ana@example.com', 'ENG120', 'assistant', '2026-02-10T08:00:00Z'),
+            self::row(2, 'ana@example.com', 'ENG120', 'teacher', '2026-02-10T08:00:00Z'),
+            // Same key as row 1: the key check comes before the role conflict (D4).
+            self::row(3, 'ana@example.com', 'ENG120', 'assistant', '2026-02-11T08:00:00Z'),
+            self::row(4, 'ana@example.com', 'ENG120', 'teacher', '2026-02-09T08:00:00Z'),
+        ]);
+
+        self::assertSame([
+            InFileOutcome::RoleConflict,
+            InFileOutcome::RoleConflict,
+            InFileOutcome::DuplicateInFile,
+            InFileOutcome::StaleSource,
+        ], self::outcomes($classifier, 4));
+    }
+
     public function testLeavesInvalidRowsOutOfTheChecks(): void
     {
         $classifier = InFileClassifier::scan([
@@ -84,6 +127,18 @@ final class InFileClassifierTest extends TestCase
         ]);
 
         self::assertSame([InFileOutcome::Invalid, InFileOutcome::Passed], self::outcomes($classifier, 2));
+    }
+
+    public function testDoesNotLetAnInvalidRowCauseARoleConflict(): void
+    {
+        $classifier = InFileClassifier::scan([
+            self::row(1, 'ana@example.com', 'CS101', 'student'),
+            self::row(2, 'ana@example.com', 'CS101', 'teacher', problems: [
+                new Problem(Reason::MissingField, 'last_name is empty'),
+            ]),
+        ]);
+
+        self::assertSame([InFileOutcome::Passed, InFileOutcome::Invalid], self::outcomes($classifier, 2));
     }
 
     public function testKeepsLineNumbersAcrossLinesWithoutARow(): void

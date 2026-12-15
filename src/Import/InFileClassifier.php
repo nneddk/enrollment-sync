@@ -9,7 +9,9 @@ use DateTimeImmutable;
 /**
  * Pass 1: the checks that compare the rows of one file with each other (D4). No database access.
  *
- * Only small maps are kept, never the rows themselves, so memory stays low on a large file.
+ * A later row can turn an earlier one into a role conflict, so the whole file is scanned before
+ * the outcomes are read. Only small maps are kept, never the rows themselves, so memory stays
+ * low on a large file.
  */
 final class InFileClassifier
 {
@@ -24,6 +26,14 @@ final class InFileClassifier
      * @var array<string, int>
      */
     private array $firstTimestamps = [];
+
+    /**
+     * Each email and course group's first line, keyed by "email\0course", or 0 once a second
+     * role has shown up in the group.
+     *
+     * @var array<string, int>
+     */
+    private array $groups = [];
 
     /** One byte per line: the InFileOutcome value of line N is the byte at offset N. */
     private string $outcomes = '';
@@ -60,7 +70,8 @@ final class InFileClassifier
             return;
         }
 
-        $key = "{$row->email}\0{$row->courseCode}\0{$row->role}";
+        $group = "{$row->email}\0{$row->courseCode}";
+        $key = "{$group}\0{$row->role}";
         $timestamp = self::microseconds($row->sourceUpdatedAt);
 
         // A repeated key is compared with the key's first occurrence, not its latest one (D4).
@@ -74,7 +85,23 @@ final class InFileClassifier
         }
 
         $this->firstTimestamps[$key] = $timestamp;
-        $this->record($row->line, InFileOutcome::Passed);
+
+        $groupFirstLine = $this->groups[$group] ?? null;
+        if ($groupFirstLine === null) {
+            $this->groups[$group] = $row->line;
+            $this->record($row->line, InFileOutcome::Passed);
+
+            return;
+        }
+
+        // A new key in a group seen before is a second role for the same email and course. Every
+        // first occurrence in the group is a conflict, the earlier one included (D4). Until now
+        // the group had a single key, so its first line is the only earlier row to change.
+        if ($groupFirstLine !== 0) {
+            $this->outcomes[$groupFirstLine] = InFileOutcome::RoleConflict->value;
+            $this->groups[$group] = 0;
+        }
+        $this->record($row->line, InFileOutcome::RoleConflict);
     }
 
     private function record(int $line, InFileOutcome $outcome): void
