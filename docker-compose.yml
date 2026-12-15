@@ -32,11 +32,28 @@ services:
       DB_USER: ${DB_USER:-sync}
       DB_PASSWORD: ${DB_PASSWORD:-sync}
       DB_NAME: ${DB_NAME:-sync}
+      # The built-in server handles one request at a time per worker process. With several, an
+      # import doesn't block the server: other requests are still answered, and a second import
+      # waits for the import lock rather than for the whole server.
+      PHP_CLI_SERVER_WORKERS: "4"
     depends_on:
       db:
         condition: service_healthy
-    # Replace with the command that serves your API.
-    command: ["php", "-v"]
+    ports:
+      - "8080:8080"
+    # The server would run as process 1, which ignores the stop signal, so every stop would wait
+    # 10 seconds to kill it. An init process passes the signal on.
+    init: true
+    # Creates the tables if they don't exist, then serves the API. The built-in server's settings:
+    # no time limit, since a 200,000-row import can take longer than its default 30 seconds, and
+    # PHP's own errors go to the server's log, never into a response.
+    command:
+      - sh
+      - -c
+      - >-
+        php bin/sync create-schema &&
+        exec php -d max_execution_time=0 -d display_errors=0 -d log_errors=1
+        -S 0.0.0.0:8080 public/index.php
 
   web:
     image: node:22
