@@ -106,6 +106,55 @@ final class ImportCommandTest extends TestCase
         self::assertSame('{"rows":[]}', $this->stdoutText());
     }
 
+    public function testPrintsASummaryWithTheTextFormat(): void
+    {
+        $this->runSync(['import', '--file', self::SAMPLE, '--dry-run', '--format=text']);
+
+        self::assertSame(
+            "Line 5: skip invalid_email - email \"john@example.com@example.com\" is not a valid address\n"
+            . "Line 10: skip missing_field - last_name is empty\n"
+            . "Line 15: conflict role_conflict_in_file\n"
+            . "Line 16: conflict role_conflict_in_file\n"
+            . "\n"
+            . "Dry run: nothing was written.\n"
+            . "create: 32, update: 0, unchanged: 0, skip: 2, conflict: 2, total: 36\n",
+            $this->stdoutText(),
+        );
+    }
+
+    public function testTheTextFormatListsTheFieldsAnUpdateChanges(): void
+    {
+        $this->runSync(['import', '--file', $this->csv(
+            'jane@example.com,Jane,Doe,CS101,student,2026-03-02,2026-11-02,active,2026-02-02',
+        )]);
+        $file = $this->csv(
+            'jane@example.com,Jane,Doe,CS101,teacher,2026-03-02,2026-11-02,suspended,2026-02-03',
+            'jane@example.com,Jane,Doe,CS102,student,2026-03-02,2026-11-02,active,2026-02-02',
+        );
+        $this->stdout = fopen('php://memory', 'w+');
+
+        $this->runSync(['import', '--file', $file, '--format', 'text']);
+
+        self::assertSame(
+            "Line 1: update ok - changed: role, status, source_updated_at\n"
+            . "\n"
+            . "Import finished.\n"
+            . "create: 1, update: 1, unchanged: 0, skip: 0, conflict: 0, total: 2\n",
+            $this->stdoutText(),
+        );
+    }
+
+    public function testTheTextFormatPrintsOnlyTheCountsWhenNoRowNeedsALook(): void
+    {
+        $this->runSync(['import', '--file', $this->csv(), '--dry-run', '--format=text']);
+
+        self::assertSame(
+            "Dry run: nothing was written.\n"
+            . "create: 0, update: 0, unchanged: 0, skip: 0, conflict: 0, total: 0\n",
+            $this->stdoutText(),
+        );
+    }
+
     public function testBadArgumentsExitWith2(): void
     {
         $exitCode = $this->runSync(['import', '--dry-run']);

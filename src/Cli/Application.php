@@ -83,7 +83,10 @@ final class Application
         // Problems with the file are reported before the database is touched.
         CsvReader::open($options->file);
         $pdo = ConnectionFactory::create(DbConfig::fromEnvironment($this->env));
-        $output = new JsonOutput($this->stdout);
+        $output = match ($options->format) {
+            'json' => new JsonOutput($this->stdout),
+            'text' => new TextOutput($this->stdout, $options->dryRun),
+        };
 
         if ($options->dryRun) {
             // In a READ ONLY transaction PostgreSQL itself refuses any write, so a dry run can't
