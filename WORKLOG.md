@@ -26,11 +26,11 @@ and `DECISIONS.md`.
 - [ ] `line` = 1-based data row, header excluded
 - [ ] Dry run writes nothing to the DB
 - [ ] 200,000-row file imports with `memory_limit=128M`
-- [ ] Re-importing the same file changes nothing
-- [ ] Two concurrent imports don't corrupt data
-- [ ] Timestamps stored in UTC (input is Pacific/Auckland local, no offset)
-- [ ] Emails normalised; names normalised
-- [ ] Older `source_updated_at` never overwrites newer stored data
+- [x] Re-importing the same file changes nothing
+- [x] Two concurrent imports don't corrupt data
+- [x] Timestamps stored in UTC (input is Pacific/Auckland local, no offset)
+- [x] Emails normalised; names normalised
+- [x] Older `source_updated_at` never overwrites newer stored data
 - [x] DB credentials from env, never hard-coded
 - [ ] Code follows `docs/CONVENTIONS.md` (PSR-12, `strict_types`, no global state, TS strict)
 
@@ -234,3 +234,23 @@ _Record each time AI output was wrong and how it was caught._
   - The enrolment lookup matches `(email, course_code)` pairs with one `(?, ?)` per row: 2,000 parameters for a batch of 1,000, well under PostgreSQL's 65,535.
 - **Status**: no items ticked. Nothing is written to the database yet.
 - **Commits**: `a8c9ca2` to `0b84b67` on branch `part-07-diff-planner`, merged into the session branch.
+
+### 2026-12-15 — Session 13: Part 8, applier
+- **AI** wrote all of Part 8 and its tests (15 new, 220 in total: 219 pass and 1 skips as root; PSR-12 clean):
+  - `src/Import/Applier.php`: `apply()` opens a transaction, takes the advisory lock `pg_advisory_xact_lock` (D21), plans the file again with the diff planner, and writes the plan as it goes. It returns an `ApplyResult` (`src/Import/ApplyResult.php`): the count of rows per action, and the plan hash. Any error rolls everything back.
+  - Plan hash (D20): given the hash of a preview, `apply()` compares it with the hash of the plan it just made under the lock. If they differ it throws `PlanChangedException` (`src/Import/PlanChangedException.php`) and rolls back what it wrote.
+  - `src/Import/EnrolmentWriter.php`: the Applier's `PlanSink`. It counts every row and writes creates and updates in batches of 1,000: users first, then enrolments. Rows that win a name upsert their user's name and timestamp (D10). A create whose user doesn't exist yet inserts the user (`ON CONFLICT DO NOTHING`), and the winning row, never older, sets the name later in the same transaction.
+  - Both upserts carry the never-older rule in SQL: `ON CONFLICT … DO UPDATE … WHERE stored.source_updated_at <= excluded.source_updated_at AND (stored columns) IS DISTINCT FROM (new columns)`. So re-importing a file writes nothing, and an older row can't overwrite newer data even if a plan were out of date.
+  - `tests/Integration/Import/run-import.php`: runs one import in a process of its own, for the concurrency tests in `ConcurrentImportTest`.
+- **Tests that prove the hard requirements**:
+  - Re-importing the sample file leaves every column of every row as it was, `updated_at` included; an older file changes nothing.
+  - An out-of-date plan sent straight to the writer still can't write older data.
+  - The sample file's timestamps are stored in UTC, and emails and names are stored normalised.
+  - An import started while another holds the lock waits on it (seen in `pg_locks`). Two imports of the same 200-row file in separate processes create each row once; an older and a newer file imported together leave the newer data.
+  - Checked by removing each guard in turn: without the SQL `WHERE` guard, the out-of-date-plan test fails; without the lock, the lock and same-file tests fail.
+- **Choices not spelled out in the plan**:
+  - Apply writes while it plans, and checks the plan hash at the end, so a mismatch rolls back writes already made. Planning first and writing in a second run would read the file twice more for the same result. Writing while planning doesn't change the plan: each email + course has at most one row that passes the in-file checks, and a user created earlier in the same import only exists if the winning row is itself a create.
+  - The users' `source_updated_at` follows the same rule as enrolments, D26 included: a newer timestamp is stored even with the same name. That keeps a user's timestamp at least as new as any of their enrolments', which Session 12's reasoning about the name winner relies on.
+  - `updated_at` is `now()`, the start time of the import's transaction, the same for every row it writes.
+- **Status**: ticked the hard requirements on re-importing, concurrent imports, UTC timestamps, normalised emails and names, and never-older writes. The import core isn't shared by the CLI and the API yet, so its deliverable stays open.
+- **Commits**: `599ff7f` to `5fd3c68` on branch `part-08-applier`, merged into the session branch.
