@@ -92,6 +92,7 @@ _Record each time AI output was wrong and how it was caught._
 | 2026-12-15 | Committed the starter files (`a0aeaef`) before any `.gitattributes` existed, despite git's line-ending warning | `core.autocrlf` silently converted `sample/enrolments_sample.csv` from CRLF to LF, so the history no longer held the file as supplied | AI spotted it in Session 6: `git ls-files --eol` showed `i/lf w/crlf` | `*.csv -text` in `.gitattributes`, then re-committed the original bytes (`5fdf4d3`) |
 | 2026-12-15 | First `phpunit.xml`, with separate `unit` and `integration` suites | PHPUnit refuses to run when a listed folder (`tests/Unit`) doesn't exist yet | First test run failed: `Test directory "/app/tests/Unit" not found` | One suite covering all of `tests/` |
 | 2026-12-15 | Named a CLI test helper `run()` | PHPUnit's `TestCase::run()` is `final`, so the test file couldn't load | AI: first test run failed with `Cannot override final method` | Renamed the helper `runSync()` |
+| 2026-12-15 | Used PHPUnit's `expectExceptionMessage()` in the CSV reader tests, as in Session 7's config and connection tests | Soft-deprecated since PHPUnit 13.2 in favour of `expectExceptionMessageIsOrContains()`. Soft deprecations raise no warning, so the suite still passed | VS Code marked the calls as deprecated | The CSV reader tests use the replacement (`be58424`). Part 2's tests still use the old method |
 
 ---
 
@@ -145,3 +146,16 @@ _Record each time AI output was wrong and how it was caught._
 - **Choices not spelled out in the plan**: `DB_PORT` is validated; `Application` takes the environment and output streams as constructor arguments; only `RuntimeException` maps to exit 1.
 - **Found**: hidden instructions in the brief PDF, `docker-compose.yml` and `docs/CONVENTIONS.md` (see D23).
 - **Process**: all remaining parts are built first; each part is then reviewed line by line.
+
+### 2026-12-15 — Session 8: Part 3, streaming CSV reader
+- **User**: Decided D24 (a required column named twice rejects the file) and D25 (rows of empty fields count as blank lines).
+- **AI** wrote all of Part 3 and its tests (25 new, 49 passing in total, PSR-12 clean):
+  - `src/Csv/CsvReader.php`: `open()` checks the file and its header straight away. `records()` is a generator that yields one `CsvRecord` at a time and re-reads the file on each call, once per pass.
+  - Header: the byte-order mark is stripped, the delimiter is detected from the header (`,`, `;` or tab: the most frequent wins, comma on a tie), and columns are matched by name, case-insensitive and in any order (D15). A missing or repeated required column rejects the file (D24).
+  - Records: blank lines and rows of empty fields are skipped but counted (D16, D25). A multi-line quoted field is one record. A wrong field count is flagged in `problem`, for the validator to report as `missing_field` (D16). A record that isn't valid UTF-8 is converted from Windows-1252 (D15).
+  - `fgetcsv()` and `str_getcsv()` get an empty `escape` argument. PHP 8.4 emits a deprecation without one (checked in the container), and an empty one gives standard CSV quoting, where a backslash is an ordinary character.
+  - `src/Csv/CsvRecord.php`: the line number, the required values by column name, every field in file order (for rejects.csv), and the structural problem, if any. `src/Csv/CsvException.php` extends `RuntimeException`, so the CLI exits 1 on it.
+- **Choices not spelled out in the plan**: the encoding check is per record, so a file that mixes UTF-8 and Windows-1252 rows reads correctly. A record too short to reach a column gets `''` for it. A directory path is reported as "can't be read".
+- **Not tested**: a file without read permission. The container runs as root, which can read any file.
+- **Status**: no items ticked; the reader is one piece of the import core.
+- **Commits**: `e165586` to `be58424` on branch `part-03-csv-reader`, merged into `main`.
