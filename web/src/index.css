@@ -1,0 +1,41 @@
+/* Plain and minimal: readable defaults, a bordered table, and a colour for errors. */
+body {
+  margin: 2rem;
+  font-family: system-ui, sans-serif;
+  line-height: 1.4;
+}
+
+button {
+  cursor: pointer;
+}
+
+button[aria-pressed='true'] {
+  font-weight: bold;
+}
+
+.error {
+  color: #b00020;
+}
+
+.summary {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.filters,
+.pager {
+  margin: 1rem 0;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid #ccc;
+  text-align: left;
+}
