@@ -116,7 +116,18 @@ final class DiffPlannerTest extends TestCase
         ]));
 
         self::assertSame([1 => 'update ok'], self::actions($rows));
-        self::assertSame(['role', 'starts_at', 'ends_at', 'status'], $rows[1]->changedFields);
+        self::assertSame(['role', 'starts_at', 'ends_at', 'status', 'source_updated_at'], $rows[1]->changedFields);
+    }
+
+    public function testUpdatesTheTimestampOfANewerRowWithTheSameData(): void
+    {
+        $this->seed([]);
+
+        $rows = $this->plan($this->csv(['source_updated_at' => '2026-02-11T08:00:00']));
+
+        // D26: the newer timestamp is stored.
+        self::assertSame([1 => 'update ok'], self::actions($rows));
+        self::assertSame(['source_updated_at'], $rows[1]->changedFields);
     }
 
     public function testSkipsARowOlderThanTheStoredEnrolment(): void

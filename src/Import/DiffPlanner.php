@@ -120,6 +120,11 @@ final class DiffPlanner
         if ($row->status !== $enrolment['status']) {
             $changed[] = 'status';
         }
+        // A newer timestamp is stored even when nothing else differs, so that a later file with
+        // a timestamp in between can't overwrite this data (D26).
+        if ($row->sourceUpdatedAt > $storedUpdatedAt) {
+            $changed[] = 'source_updated_at';
+        }
 
         if ($changed === []) {
             return new PlannedRow($row, Action::Unchanged, Reason::Ok, winsName: $winsName);
