@@ -97,9 +97,9 @@ final readonly class CsvReader
             // fgetcsv() reads a whole record, so a quoted field spanning several lines is one record.
             while (($fields = fgetcsv($handle, null, $this->delimiter, self::ENCLOSURE, self::ESCAPE)) !== false) {
                 $line++;
-                // fgetcsv() returns [null] for a blank line. It is skipped, but still counted,
-                // so line N stays spreadsheet row N + 1 (D16).
-                if ($fields === [null]) {
+                // A blank line is skipped, but still counted, so line N stays
+                // spreadsheet row N + 1 (D16).
+                if (self::isBlank($fields)) {
                     continue;
                 }
                 yield $this->toRecord($line, $fields);
@@ -178,6 +178,17 @@ final readonly class CsvReader
         }
 
         return $positions;
+    }
+
+    /**
+     * A blank line, for which fgetcsv() returns [null], or a row whose fields are all empty
+     * or spaces, such as the ",,,,,,,,," rows spreadsheet exports add (D25).
+     *
+     * @param array<int, string|null> $fields
+     */
+    private static function isBlank(array $fields): bool
+    {
+        return array_all($fields, static fn (?string $field): bool => trim($field ?? '') === '');
     }
 
     /**

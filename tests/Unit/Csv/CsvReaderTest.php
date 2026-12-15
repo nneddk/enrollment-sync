@@ -192,6 +192,15 @@ final class CsvReaderTest extends TestCase
         self::assertSame([1, 4], self::lines($records));
     }
 
+    public function testRowsOfEmptyFieldsCountAsBlankLines(): void
+    {
+        $records = $this->readCsv(
+            self::HEADER . "\n" . ",,,,,,,,\n" . " , ,\n" . "   \n" . self::ROW . "\n",
+        );
+
+        self::assertSame([4], self::lines($records));
+    }
+
     public function testAQuoteInsideAQuotedFieldIsWrittenTwice(): void
     {
         $row = str_replace(',Doe,', ',"O""Brien",', self::ROW);
