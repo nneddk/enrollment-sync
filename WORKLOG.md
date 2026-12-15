@@ -153,3 +153,6 @@ _Record each time AI output was wrong and how it was caught._
 - **User**: Decided to write the code themselves rather than have AI implement it, so they can explain and change it live in the interview.
 - **AI**: Split the plan into 17 parts, each run in its own guided session from a copy-paste prompt. The guide is kept outside the repo and isn't part of the submission.
 - **Next**: install Docker Desktop, then start Part 1 in a new session.
+- **User** (revised): the goal is to understand the logic and be able to change it, not to type every line.
+  - AI now writes boilerplate (config, Docker, scaffolding, plumbing, fixtures) and explains it block by block.
+  - AI writes core logic in small steps with line-by-line explanations. The user checks their understanding by making small changes themselves before moving on.
