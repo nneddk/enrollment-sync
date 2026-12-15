@@ -45,6 +45,16 @@ final class Schema
         SQL,
     ];
 
+    /**
+     * Whether create() has been run on this database.
+     */
+    public static function exists(PDO $pdo): bool
+    {
+        return $pdo->query(
+            "SELECT to_regclass('users') IS NOT NULL AND to_regclass('enrolments') IS NOT NULL",
+        )->fetchColumn();
+    }
+
     public static function create(PDO $pdo): void
     {
         // PostgreSQL can roll back CREATE TABLE, so a failure leaves no half-built schema.

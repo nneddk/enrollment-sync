@@ -69,6 +69,29 @@ final class ApplierTest extends TestCase
         self::assertSame(32, $this->pdo->query('SELECT count(*) FROM users')->fetchColumn());
     }
 
+    public function testSendsEveryRowToTheOutputInFileOrder(): void
+    {
+        $output = new class implements PlanSink {
+            /** @var list<string> */
+            public array $rows = [];
+
+            public function add(PlannedRow $row): void
+            {
+                $this->rows[] = "{$row->row->line} {$row->action->value}";
+            }
+        };
+
+        (new Applier($this->pdo, batchSize: 10))->apply(self::SAMPLE, output: $output);
+
+        self::assertCount(36, $output->rows);
+        self::assertSame(['1 create', '5 skip', '15 conflict', '36 create'], [
+            $output->rows[0],
+            $output->rows[4],
+            $output->rows[14],
+            $output->rows[35],
+        ]);
+    }
+
     public function testStoresTimestampsInUtc(): void
     {
         (new Applier($this->pdo))->apply(self::SAMPLE);

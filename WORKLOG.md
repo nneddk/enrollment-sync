@@ -11,7 +11,7 @@ and `DECISIONS.md`.
 - [x] Git repo initialised in `enrolment-sync/` (history must show incremental work)
 - [ ] Import core (PHP 8.4, shared by CLI / API / UI / MCP)
 - [x] `php bin/sync create-schema`
-- [ ] `php bin/sync import --file <csv> [--dry-run] [--format=json|text]`
+- [x] `php bin/sync import --file <csv> [--dry-run] [--format=json|text]`
 - [ ] HTTP API (PHP)
 - [ ] Web UI (React + TS + Vite): upload → preview w/ filters → apply → result → rejects.csv
 - [ ] `docker compose up` starts everything (db, api, web)
@@ -22,9 +22,9 @@ and `DECISIONS.md`.
 - [ ] Optional: MCP server (stdio) — `preview_import` / `apply_import` with preview token
 
 ### Hard requirements to verify before submitting
-- [ ] Dry-run JSON is exactly `{"rows":[{"line":1,"action":"create","reason":"ok"}]}`
-- [ ] `line` = 1-based data row, header excluded
-- [ ] Dry run writes nothing to the DB
+- [x] Dry-run JSON is exactly `{"rows":[{"line":1,"action":"create","reason":"ok"}]}`
+- [x] `line` = 1-based data row, header excluded
+- [x] Dry run writes nothing to the DB
 - [ ] 200,000-row file imports with `memory_limit=128M`
 - [x] Re-importing the same file changes nothing
 - [x] Two concurrent imports don't corrupt data
@@ -96,6 +96,8 @@ _Record each time AI output was wrong and how it was caught._
 | 2026-12-15 | Used PHPUnit's `expectExceptionMessage()` in the CSV reader tests, as in Session 7's config and connection tests | Soft-deprecated since PHPUnit 13.2 in favour of `expectExceptionMessageIsOrContains()`. Soft deprecations raise no warning, so the suite still passed | VS Code marked the calls as deprecated | The CSV reader tests (`be58424`) and Part 2's tests (`9e50d10`) use the replacement |
 | 2026-12-15 | A validator test with a 122-character line | PSR-12 limits lines to 120 characters | AI: the PHP_CodeSniffer run before the commit warned about it | Wrapped the line before committing |
 | 2026-12-15 | The diff planner's first name check looked the stored user up by email for every row in the batch | Rows that share the winner's email got the user too, so a row that doesn't win the name could still count a name change (against D10) | AI: its own test `testIgnoresTheNameOnARowThatDoesNotWinIt` failed before the commit | Only the row that wins the name gets the stored user (`5b508d7`) |
+| 2026-12-15 | The first version of the import command's sample test | Its quotes were escaped twice (`\\"` for `\"`), so PHP couldn't parse the test file | AI: the first test run failed with `syntax error, unexpected identifier "line"` | Fixed the escapes before committing |
+| 2026-12-15 | The text format test, written with the problem messages for sample rows 5 and 10 guessed rather than read from the file | Guessed a different bad email for row 5, and `email` instead of `last_name` as row 10's empty field | AI: checked the sample's rows before running the test | Took the values from the sample file before committing |
 
 ---
 
@@ -254,3 +256,25 @@ _Record each time AI output was wrong and how it was caught._
   - `updated_at` is `now()`, the start time of the import's transaction, the same for every row it writes.
 - **Status**: ticked the hard requirements on re-importing, concurrent imports, UTC timestamps, normalised emails and names, and never-older writes. The import core isn't shared by the CLI and the API yet, so its deliverable stays open.
 - **Commits**: `599ff7f` to `5fd3c68` on branch `part-08-applier`, merged into the session branch.
+
+### 2026-12-15 — Session 14: Part 9, CLI `import`
+- **AI** wrote all of Part 9 and its tests (29 new, 249 in total: 248 pass and 1 skips as root; PSR-12 clean):
+  - `src/Cli/ImportOptions.php`: parses `import --file <csv> [--dry-run] [--format=json|text]`. An unknown, repeated or incomplete argument throws `UsageException`, which `Application` reports with the usage text and exit code 2 (D22).
+  - `src/Cli/JsonOutput.php`: writes exactly `{"rows":[{"line":N,"action":"…","reason":"…"}]}`, one row at a time as the planner decides it, so the output is never held in memory.
+  - `src/Cli/TextOutput.php`: one line for each row that isn't a plain create or unchanged (D22): skips and conflicts with their reason and, for a row that failed validation, its problems; updates with the columns they change. Then the count of each action and the total.
+  - Dry run: the diff planner runs inside a `READ ONLY` transaction, which is rolled back, so PostgreSQL itself refuses any write.
+  - Import: the Applier, which now takes an optional output sink; its writer passes each row on to it after counting it. An import prints the same rows as a dry run of the same file.
+  - Errors go to stderr as one `Error: …` line with exit code 1 (D22). File problems (missing, unreadable, missing columns) are reported before the database is touched. Without the tables, the command says to run `create-schema` (`Schema::exists()`, new). A database that can't be reached or rejects the login gives PostgreSQL's own message, with no stack trace.
+- **Tests that prove the hard requirements**:
+  - A dry run of a one-row file prints exactly `{"rows":[{"line":1,"action":"create","reason":"ok"}]}`.
+  - The sample file's dry-run JSON matches the expected result above, all 36 rows, character for character.
+  - A dry run after an import and a manual change leaves every column of every row as it was.
+  - Bad arguments exit with code 2; a wrong password exits with code 1, and stderr holds one line, without the password or a stack trace.
+- **Choices not spelled out in the plan**:
+  - JSON is the default format, since the brief's output is JSON.
+  - No newline after the closing `]}`, so stdout holds exactly the JSON and nothing else.
+  - `{"rows":[` is written with the first row, so an error found before any row (no tables, a lost connection during pass 1) leaves stdout empty. An error after rows were written leaves incomplete JSON, with exit code 1.
+  - Option values can follow as the next argument or after `=` (`--file data.csv`, `--file=data.csv`), in any order.
+  - A database login error names the host and the database user (`password authentication failed for user "sync"`), as `psql` does; the password never appears. Left for the user to confirm.
+- **Status**: ticked the `import` deliverable and the hard requirements on the exact dry-run JSON, `line` numbering and the dry run writing nothing.
+- **Commits**: `f308163` to `e59d029` on branch `part-09-cli-import`, merged into the session branch.
