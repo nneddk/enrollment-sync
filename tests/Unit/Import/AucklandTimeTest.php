@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EnrolmentSync\Tests\Unit\Import;
+
+use EnrolmentSync\Import\AucklandTime;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class AucklandTimeTest extends TestCase
+{
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function localTimes(): array
+    {
+        return [
+            // The sample file's first data row. March is daylight saving time (NZDT, +13:00).
+            'daylight saving time' => ['2026-03-11T09:00:00', '2026-03-10T20:00:00.000000Z'],
+            'daylight saving time in November' => ['2026-11-11T17:00:00', '2026-11-11T04:00:00.000000Z'],
+            // July is standard time (NZST, +12:00).
+            'standard time' => ['2026-07-01T12:00:00', '2026-07-01T00:00:00.000000Z'],
+            'space instead of T' => ['2026-03-11 09:00:00', '2026-03-10T20:00:00.000000Z'],
+            'no seconds' => ['2026-03-11T09:00', '2026-03-10T20:00:00.000000Z'],
+            'date only means midnight' => ['2026-03-11', '2026-03-10T11:00:00.000000Z'],
+            'fraction of a second' => ['2026-03-11T09:00:00.5', '2026-03-10T20:00:00.500000Z'],
+            'digits past microseconds dropped' => ['2026-03-11T09:00:00.123456789', '2026-03-10T20:00:00.123456Z'],
+            'leap day' => ['2028-02-29', '2028-02-28T11:00:00.000000Z'],
+            'spaces around' => [' 2026-03-11T09:00:00 ', '2026-03-10T20:00:00.000000Z'],
+        ];
+    }
+
+    #[DataProvider('localTimes')]
+    public function testConvertsLocalTimeToUtc(string $local, string $expectedUtc): void
+    {
+        self::assertSame($expectedUtc, self::utc($local));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function invalidValues(): array
+    {
+        return [
+            // The brief's times have no offset (D8).
+            'offset' => ['2026-03-11T09:00:00+13:00'],
+            'Z for UTC' => ['2026-03-11T09:00:00Z'],
+            'no such day' => ['2026-02-30'],
+            'not a leap year' => ['2027-02-29'],
+            'no such month' => ['2026-13-01'],
+            'hour 24' => ['2026-03-11T24:00:00'],
+            'minute 60' => ['2026-03-11T09:60'],
+            'second 60' => ['2026-03-11T09:00:60'],
+            'year 0' => ['0000-01-01'],
+            'day first' => ['11/03/2026'],
+            'single-digit month' => ['2026-3-11'],
+            'single-digit hour' => ['2026-03-11T9:00'],
+            'hour without minutes' => ['2026-03-11T09'],
+            'T without a time' => ['2026-03-11T'],
+            'dot without a fraction' => ['2026-03-11T09:00:00.'],
+            'lower-case t' => ['2026-03-11t09:00:00'],
+            'words' => ['yesterday'],
+            'full-width digits' => ["\u{FF12}\u{FF10}\u{FF12}\u{FF16}-03-11"],
+            'empty' => [''],
+        ];
+    }
+
+    #[DataProvider('invalidValues')]
+    public function testRejectsValuesThatAreNotAValidLocalTime(string $value): void
+    {
+        self::assertNull(AucklandTime::toUtc($value));
+    }
+
+    public function testReturnsUtc(): void
+    {
+        self::assertSame('UTC', AucklandTime::toUtc('2026-03-11T09:00:00')->getTimezone()->getName());
+    }
+
+    private static function utc(string $local): ?string
+    {
+        return AucklandTime::toUtc($local)?->format('Y-m-d\TH:i:s.u\Z');
+    }
+}
