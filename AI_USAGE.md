@@ -60,3 +60,11 @@ After reviewing the files and the comments myself, I chose not to implement any 
 
 I removed the two from the starter files (commit `6998192`), so they can't be mistaken for
 real conventions later. The originals are still in the first commit (`a0aeaef`).
+
+## Corrections to AI output
+
+- **Updated AI agent's old testing suite to updated version.** The assistant wrote its tests
+  with PHPUnit's `expectExceptionMessage()`, which PHPUnit 13.2 soft-deprecated in favour of
+  `expectExceptionMessageIsOrContains()`. Soft deprecations raise no warning, so the tests
+  still passed; VS Code marked the calls as deprecated. The tests now use the replacement
+  (`be58424`, `9e50d10`).

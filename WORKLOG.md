@@ -92,7 +92,7 @@ _Record each time AI output was wrong and how it was caught._
 | 2026-12-15 | Committed the starter files (`a0aeaef`) before any `.gitattributes` existed, despite git's line-ending warning | `core.autocrlf` silently converted `sample/enrolments_sample.csv` from CRLF to LF, so the history no longer held the file as supplied | AI spotted it in Session 6: `git ls-files --eol` showed `i/lf w/crlf` | `*.csv -text` in `.gitattributes`, then re-committed the original bytes (`5fdf4d3`) |
 | 2026-12-15 | First `phpunit.xml`, with separate `unit` and `integration` suites | PHPUnit refuses to run when a listed folder (`tests/Unit`) doesn't exist yet | First test run failed: `Test directory "/app/tests/Unit" not found` | One suite covering all of `tests/` |
 | 2026-12-15 | Named a CLI test helper `run()` | PHPUnit's `TestCase::run()` is `final`, so the test file couldn't load | AI: first test run failed with `Cannot override final method` | Renamed the helper `runSync()` |
-| 2026-12-15 | Used PHPUnit's `expectExceptionMessage()` in the CSV reader tests, as in Session 7's config and connection tests | Soft-deprecated since PHPUnit 13.2 in favour of `expectExceptionMessageIsOrContains()`. Soft deprecations raise no warning, so the suite still passed | VS Code marked the calls as deprecated | The CSV reader tests use the replacement (`be58424`). Part 2's tests still use the old method |
+| 2026-12-15 | Used PHPUnit's `expectExceptionMessage()` in the CSV reader tests, as in Session 7's config and connection tests | Soft-deprecated since PHPUnit 13.2 in favour of `expectExceptionMessageIsOrContains()`. Soft deprecations raise no warning, so the suite still passed | VS Code marked the calls as deprecated | The CSV reader tests (`be58424`) and Part 2's tests (`9e50d10`) use the replacement |
 
 ---
 
@@ -159,3 +159,4 @@ _Record each time AI output was wrong and how it was caught._
 - **Not tested**: a file without read permission. The container runs as root, which can read any file.
 - **Status**: no items ticked; the reader is one piece of the import core.
 - **Commits**: `e165586` to `be58424` on branch `part-03-csv-reader`, merged into `main`.
+- **Updated AI agent's old testing suite to updated version**: at the user's request, AI switched Part 2's tests (`DbConfigTest`, `ConnectionFactoryTest`) from the soft-deprecated `expectExceptionMessage()` to `expectExceptionMessageIsOrContains()` (`9e50d10`).
