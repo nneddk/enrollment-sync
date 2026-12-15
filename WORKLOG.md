@@ -16,10 +16,10 @@ and `DECISIONS.md`.
 - [x] Web UI (React + TS + Vite): upload → preview w/ filters → apply → result → rejects.csv
 - [x] `docker compose up` starts everything (db, api, web)
 - [x] Automated tests (PHP + UI)
-- [ ] README.md
-- [ ] DECISIONS.md
-- [ ] AI_USAGE.md
-- [ ] Optional: MCP server (stdio) — `preview_import` / `apply_import` with preview token
+- [x] README.md (first draft)
+- [x] DECISIONS.md (first draft)
+- [x] AI_USAGE.md (first draft of the expansion)
+- [x] Optional: MCP server (stdio) — `preview_import` / `apply_import` with preview token (skipped)
 
 ### Hard requirements to verify before submitting
 - [x] Dry-run JSON is exactly `{"rows":[{"line":1,"action":"create","reason":"ok"}]}`
@@ -104,6 +104,8 @@ _Record each time AI output was wrong and how it was caught._
 | 2026-12-15 | The preview ID check `/^[0-9a-f]{32}$/` | In PHP regular expressions `$` also matches before a final newline, so an ID with `\n` on the end passed | AI: its own test of bad IDs failed before the commit | `\z` in place of `$` (`931d727`) |
 | 2026-12-15 | Expected values in two API tests, written from memory instead of read from the sample (row 5's course and dates; row 1's email, name and course) | They didn't match the sample, the same slip as in Session 14 | AI: the tests failed on the first run | Took the values from the sample file before committing |
 | 2026-12-15 | The rows endpoint refused an empty `page=` | Inconsistent with the empty `action=` and `reason=` it accepts, and with the URL in the plan (`?action=&reason=&page=`) | AI: its own filter test, which sends the empty values, failed before the commit | An empty page is page 1; `page=0` is still refused |
+| 2026-12-15 | First drafts of the README, DECISIONS.md and AI_USAGE.md | Five claims didn't match the code or this log. The README gave `400` only for a bad parameter (it's also for no file, an unfinished upload and a missing plan hash). D17 called identical data `unchanged` without "timestamp included" (D26 makes a newer timestamp an update). D20's hash left out the file's hash. D5b gave a reason for using the first occurrence that this log doesn't record. AI_USAGE said removing the SQL guard failed a concurrency test (it fails the out-of-date-plan test) | AI: checked each claim against the code and this log before committing | Corrected before committing |
+| 2026-12-15 | `BuiltInServerTest` (Part 11), which runs `public/index.php` and so stores its preview in the repository's `var/previews` | As a user other than root (the `www-data` run from Session 8) the folder isn't writable: the upload gets a `500` and the test fails. The `www-data` run wasn't repeated after Part 11 | AI: running every README command as written, in Session 20 | Not fixed (outside Part 15; left for the user). The README now runs only `CsvReaderTest` as `www-data` |
 
 ---
 
@@ -414,3 +416,22 @@ _Record each time AI output was wrong and how it was caught._
   - The result shows the Applier's own counts, which match the preview's whenever the hash matches.
 - **Status**: ticked the web UI deliverable (upload, preview with filters, apply, result, rejects.csv), and automated tests for PHP and the UI.
 - **Commits**: `6ecc06e` on branch `part-14-apply-result`, merged into the session branch.
+
+### 2026-12-15 — Session 20: Part 15, README, DECISIONS and AI_USAGE
+- **AI** drafted the three documents from this log and the code. They are first drafts, for the user to edit and check against the code:
+  - `README.md`, in place of the starter's:
+    - what an import does: the input, the actions and reasons, and the rules every import keeps;
+    - setup, the web UI, the command line with its exit codes, and the HTTP API;
+    - the tests, the configuration (environment variables, PHP settings, stored previews), and how it works.
+  - `DECISIONS.md`: D1 to D27 (D5a and D5b apart), each as what the brief says, the ambiguity, the decision and why.
+    - A section at the top names the two decisions that depart from the brief's wording, D1 and D23, and the two that follow it strictly where a looser reading was possible, D3 and D8.
+    - Nothing on an MCP server, which was skipped.
+  - `AI_USAGE.md`, expanded with the user's wording kept. New:
+    - the cloud session, and the optional MCP server not being built;
+    - a Building section and a Documentation note;
+    - a second AI correction from the corrections log: the sample file's line endings.
+- **Checked**: every command in the README was run as written, and its example outputs are copied from those runs. The checks: `composer install`, `create-schema`, the sample's dry run (JSON and text), the usage error, a preview through `curl`, PHPUnit (301 tests: 300 pass, 1 skips as root), the slow group (2 pass, 35 s), PHP_CodeSniffer, the web tests (27 pass) and the web build. The anchor links between the documents resolve.
+- **Found, not fixed (outside this part; left for the user)**: run as `www-data`, the full PHP suite now has one failure, `BuiltInServerTest` (see the AI corrections log). Making the preview folder configurable, or giving the test its own, would fix it. The README's `www-data` command runs only `CsvReaderTest`, the file with the test it exists for (26 tests pass).
+- **Brief wording**: the brief PDF wasn't available in this session. DECISIONS.md's "Brief" lines paraphrase this log and the starter files, without quotation marks, and need checking against the PDF.
+- **Status**: ticked README.md, DECISIONS.md and AI_USAGE.md as first drafts, and the optional MCP server as skipped.
+- **Commits**: `48f9487` to `64108f8` on branch `part-15-docs`, merged into the session branch.
