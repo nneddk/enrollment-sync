@@ -59,7 +59,7 @@ and `DECISIONS.md`.
 | D7 | Row fails several validation checks | Brief's listed order: `invalid_email` → `missing_field` → `bad_date` → `ends_before_start`. Empty email = `missing_field`. JSON shows the first; text output and rejects.csv list every problem on the row. | Resolved |
 | D8 | Date formats | Accept `YYYY-MM-DD` + `T`/space + `HH:MM[:SS[.fraction]]`, and date-only (= 00:00). Impossible dates (Feb 30) and non-ISO formats → `bad_date`. **Explicit offset/`Z` → `bad_date`** (brief: "no offset"). | Resolved |
 | D9 | Name normalisation | Trim, collapse whitespace, Unicode NFC, strip control chars. Title-case only names that are ALL CAPS or all lowercase; mixed case kept as given. Empty after normalising → `missing_field`. Known limit: all-lowercase `mcdonald` → `Mcdonald`. | Resolved |
-| D10 | Same email, different names | One person per email. Name from the newest valid row wins; tie → first occurrence. Same never-older rule against the DB. | Resolved |
+| D10 | Same email, different names | One person per email. Name from the newest valid row wins; tie → first occurrence. Same never-older rule against the DB. **Clarified (Session 11):** the name comes only from the newest row that will actually be applied; a stale, duplicate or role-conflict row never changes a user's name. | Resolved |
 | D11 | Email normalisation | Trim + lowercase whole address; validate with `filter_var` (Unicode allowed). No Gmail dot/plus folding. | Resolved |
 | D12 | course_code / role / status | Trim all; role and status case-insensitive; course_code uppercased. Invalid role/status → `missing_field` (D2). | Resolved |
 | D13 | Enrolment identity | Email + course. Role is an updatable field; a newer file changing a role → `update`. | Resolved |
@@ -196,3 +196,21 @@ _Record each time AI output was wrong and how it was caught._
 - **Status**: no items ticked. The validator isn't wired into an import yet.
 - **Environment**: built in a Claude Code cloud session while the user was offline; the walkthrough comes later, as for the earlier parts. The api image there was built from a local copy of `docker/php/Dockerfile` that fetches Debian packages over HTTPS through the session's network proxy and trusts its certificates. The repo's Dockerfile is unchanged. Part branches are merged into the session's branch, `claude/affectionate-mccarthy-ixybje`, which stands in for `main`.
 - **Commits**: `1d6ff8c` to `3ec5b9b` on branch `part-05-validator`, merged into the session branch.
+
+### 2026-12-15 — Session 11: Part 6, in-file classifier
+- **User**: Confirmed the reading of D10, decided before this cloud session: the name comes only from the newest row that will actually be applied, so a stale, duplicate or role-conflict row never changes a user's name. Added to D10's row.
+- **AI** wrote all of Part 6 and its tests (16 new, 190 in total: 189 pass and 1 skips as root; PSR-12 clean):
+  - `src/Import/InFileClassifier.php`: `scan()` runs pass 1 over a file's validated rows, with no database access. `outcome($line)` then gives each row's `InFileOutcome` (`src/Import/InFileOutcome.php`).
+  - Key check (D4): the key is email + course + role, after normalising. A row whose key was seen before is compared with the key's first occurrence: older is `stale_source`; equal (D6) or newer (D3) is `duplicate_in_file`. Both are skips.
+  - Role conflict (D4): when an email + course group gets a first occurrence with a second role, every first occurrence in the group is `role_conflict_in_file`, the earlier one included. A repeated key inside a conflict group is still a skip, because the key check comes first.
+  - A row that failed validation takes no part in either check (D2).
+  - Name winner (D10): after the scan, each email's newest row that passed, the first of them on a tie, is marked `WinsName`. Part 7 uses it to decide which row's name counts.
+- **Memory**:
+  - Two maps: each key's first `source_updated_at`, as microseconds in an int, and each group's first line (0 once the group has a role conflict). The outcomes are one byte per line in a string, so pass 2 needs neither map, and both are emptied after the scan.
+  - The name winners are found by sorting the keys, which puts each email's keys together, so there's no map keyed by email.
+  - Measured in the container with 200,000 synthetic rows, all with different keys (the worst case): a peak of 43 MB during the scan, about 220 bytes per distinct key, and 0.2 MB kept afterwards (the outcome string).
+- **Choices not spelled out in the plan**:
+  - Timestamps are compared to the microsecond, the precision the validator keeps.
+  - `scan()` takes any iterable of validated rows, so the caller decides how the file is read.
+- **Status**: no items ticked. The classifier isn't wired into an import yet.
+- **Commits**: `fc1499f` to `8289cb3` on branch `part-06-in-file-classifier`, merged into the session branch.
