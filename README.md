@@ -152,10 +152,10 @@ docker compose run --rm api vendor/bin/phpunit
 ```
 
 One test checks a file without read permission. It's skipped when the tests run as root, as
-they do above. To run it, use another user:
+they do above. To run it, run its file as another user:
 
 ```bash
-docker compose run --rm --user www-data api vendor/bin/phpunit --cache-directory /tmp/phpunit
+docker compose run --rm --user www-data api vendor/bin/phpunit --cache-directory /tmp/phpunit tests/Unit/Csv/CsvReaderTest.php
 ```
 
 The memory tests generate a messy 200,000-row file and import it under `memory_limit=128M`, as
