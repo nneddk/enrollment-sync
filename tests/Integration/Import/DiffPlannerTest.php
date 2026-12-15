@@ -7,6 +7,7 @@ namespace EnrolmentSync\Tests\Integration\Import;
 use EnrolmentSync\Config\DbConfig;
 use EnrolmentSync\Db\ConnectionFactory;
 use EnrolmentSync\Db\Schema;
+use EnrolmentSync\Import\AucklandTime;
 use EnrolmentSync\Import\DiffPlanner;
 use EnrolmentSync\Import\PlannedRow;
 use EnrolmentSync\Import\PlanSink;
@@ -16,6 +17,19 @@ use PHPUnit\Framework\TestCase;
 final class DiffPlannerTest extends TestCase
 {
     private const SAMPLE = __DIR__ . '/../../../sample/enrolments_sample.csv';
+
+    /** A row's values, as written in the file; each test changes what it needs to. */
+    private const ROW = [
+        'email' => 'ana@example.com',
+        'first_name' => 'Ana',
+        'last_name' => 'Lee',
+        'course_code' => 'CS101',
+        'role' => 'student',
+        'starts_at' => '2026-03-02T09:00:00',
+        'ends_at' => '2026-11-02T17:00:00',
+        'status' => 'active',
+        'source_updated_at' => '2026-02-10T08:00:00',
+    ];
 
     private PDO $pdo;
 
@@ -51,12 +65,91 @@ final class DiffPlannerTest extends TestCase
     public function testMarksOnlyTheRowThatWinsTheNameAsWinningIt(): void
     {
         $rows = $this->plan($this->csv(
-            'ana@example.com,Ana,Lee,CS101,student,2026-03-02,2026-11-02,active,2026-02-10T08:00:00',
-            'ana@example.com,Anna,Lee,BIO150,student,2026-03-02,2026-11-02,active,2026-02-11T08:00:00',
+            [],
+            ['first_name' => 'Anna', 'course_code' => 'BIO150', 'source_updated_at' => '2026-02-11T08:00:00'],
         ));
 
         self::assertFalse($rows[1]->winsName);
         self::assertTrue($rows[2]->winsName);
+    }
+
+    public function testCreatesAnEnrolmentThatIsNotStored(): void
+    {
+        $this->seed(['course_code' => 'BIO150']);
+
+        $rows = $this->plan($this->csv([]));
+
+        self::assertSame([1 => 'create ok'], self::actions($rows));
+    }
+
+    public function testLeavesAnEnrolmentWithTheSameDataUnchanged(): void
+    {
+        $this->seed([]);
+
+        $rows = $this->plan($this->csv([]));
+
+        self::assertSame([1 => 'unchanged ok'], self::actions($rows));
+        self::assertSame([], $rows[1]->changedFields);
+    }
+
+    public function testUpdatesAnEnrolmentWithDifferentDataAndTheSameTimestamp(): void
+    {
+        $this->seed(['status' => 'suspended']);
+
+        $rows = $this->plan($this->csv([]));
+
+        self::assertSame([1 => 'update ok'], self::actions($rows));
+        self::assertSame(['status'], $rows[1]->changedFields);
+    }
+
+    public function testUpdatesEveryChangedFieldFromANewerRow(): void
+    {
+        $this->seed([]);
+
+        // A newer file can change the role: it is part of the enrolment, not its identity (D13).
+        $rows = $this->plan($this->csv([
+            'role' => 'teacher',
+            'starts_at' => '2026-03-03T09:00:00',
+            'ends_at' => '2026-11-03T17:00:00',
+            'status' => 'suspended',
+            'source_updated_at' => '2026-02-11T08:00:00',
+        ]));
+
+        self::assertSame([1 => 'update ok'], self::actions($rows));
+        self::assertSame(['role', 'starts_at', 'ends_at', 'status'], $rows[1]->changedFields);
+    }
+
+    public function testSkipsARowOlderThanTheStoredEnrolment(): void
+    {
+        $this->seed(['source_updated_at' => '2026-02-10T08:00:00.000001']);
+
+        $rows = $this->plan($this->csv(['status' => 'suspended']));
+
+        self::assertSame([1 => 'skip stale_source'], self::actions($rows));
+        self::assertFalse($rows[1]->winsName);
+    }
+
+    public function testComparesEveryBatchWithTheDatabaseAndKeepsFileOrder(): void
+    {
+        $this->seed(['email' => 'ana@example.com']);
+        $this->seed(['email' => 'eve@example.com', 'status' => 'suspended']);
+
+        $sink = $this->collectingSink();
+        (new DiffPlanner($this->pdo, batchSize: 2))->plan($this->csv(
+            ['email' => 'ana@example.com'],
+            ['email' => 'ben@example.com'],
+            ['email' => 'cat@example.com'],
+            ['email' => 'not an email'],
+            ['email' => 'eve@example.com'],
+        ), $sink);
+
+        self::assertSame([
+            1 => 'unchanged ok',
+            2 => 'create ok',
+            3 => 'create ok',
+            4 => 'skip invalid_email',
+            5 => 'update ok',
+        ], self::actions($sink->rows));
     }
 
     /**
@@ -64,34 +157,77 @@ final class DiffPlannerTest extends TestCase
      */
     private function plan(string $path): array
     {
-        $sink = new class implements PlanSink {
-            /** @var array<int, PlannedRow> */
-            public array $rows = [];
-
-            public function add(PlannedRow $row): void
-            {
-                $this->rows[$row->row->line] = $row;
-            }
-        };
+        $sink = $this->collectingSink();
         (new DiffPlanner($this->pdo))->plan($path, $sink);
 
         return $sink->rows;
     }
 
     /**
-     * Writes a CSV file with the brief's header and the given data rows.
+     * A sink that keeps every row, keyed by line, and fails the test if a line comes out of order.
      */
-    private function csv(string ...$rows): string
+    private function collectingSink(): PlanSink
+    {
+        return new class implements PlanSink {
+            /** @var array<int, PlannedRow> */
+            public array $rows = [];
+
+            public function add(PlannedRow $row): void
+            {
+                TestCase::assertGreaterThan(array_key_last($this->rows) ?? 0, $row->row->line);
+                $this->rows[$row->row->line] = $row;
+            }
+        };
+    }
+
+    /**
+     * Writes a CSV file with the brief's header and one data row per array of changed values.
+     *
+     * @param array<string, string> ...$rows
+     */
+    private function csv(array ...$rows): string
     {
         $path = tempnam(sys_get_temp_dir(), 'plan');
         $this->files[] = $path;
-        file_put_contents(
-            $path,
-            "email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at\n"
-            . implode("\n", $rows) . "\n",
-        );
+        $lines = [implode(',', array_keys(self::ROW))];
+        foreach ($rows as $values) {
+            $lines[] = implode(',', [...self::ROW, ...$values]);
+        }
+        file_put_contents($path, implode("\n", $lines) . "\n");
 
         return $path;
+    }
+
+    /**
+     * Stores the enrolment, and its user if new, that a row with these values would create.
+     * Dates are written as in the file, in Auckland time.
+     *
+     * @param array<string, string> $values the values that differ from ROW
+     */
+    private function seed(array $values): void
+    {
+        $row = [...self::ROW, ...$values];
+        $utc = static fn (string $local): string => AucklandTime::toUtc($local)->format('Y-m-d H:i:s.uP');
+
+        $user = $this->pdo->prepare(
+            'INSERT INTO users (email, first_name, last_name, source_updated_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT (email) DO UPDATE SET email = excluded.email
+             RETURNING id',
+        );
+        $user->execute([$row['email'], $row['first_name'], $row['last_name'], $utc($row['source_updated_at'])]);
+
+        $this->pdo->prepare(
+            'INSERT INTO enrolments (user_id, course_code, role, starts_at, ends_at, status, source_updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)',
+        )->execute([
+            $user->fetchColumn(),
+            $row['course_code'],
+            $row['role'],
+            $utc($row['starts_at']),
+            $utc($row['ends_at']),
+            $row['status'],
+            $utc($row['source_updated_at']),
+        ]);
     }
 
     /**

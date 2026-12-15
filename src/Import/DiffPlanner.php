@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace EnrolmentSync\Import;
 
+use DateTimeImmutable;
 use EnrolmentSync\Csv\CsvException;
 use EnrolmentSync\Csv\CsvReader;
 use Generator;
 use PDO;
+use PDOException;
 
 /**
  * Plans an import: decides every row's action and reason, writing nothing.
@@ -18,24 +20,62 @@ use PDO;
  */
 final class DiffPlanner
 {
+    /**
+     * @param int $batchSize how many rows are compared with the database at once (D13)
+     */
     public function __construct(
         private readonly PDO $pdo,
+        private readonly int $batchSize = 1000,
     ) {
     }
 
     /**
      * @throws CsvException if the file can't be read or its header is unusable
+     * @throws PDOException if the database can't be read
      */
     public function plan(string $path, PlanSink $sink): void
     {
         $reader = CsvReader::open($path);
         $classifier = InFileClassifier::scan(self::validatedRows($reader));
 
+        // One query per batch instead of one per row, while only a batch of rows is in memory.
+        $batch = [];
         foreach (self::validatedRows($reader) as $row) {
-            $sink->add(self::classify($row, $classifier->outcome($row->line)));
+            $batch[] = $row;
+            if (count($batch) === $this->batchSize) {
+                $this->planBatch($batch, $classifier, $sink);
+                $batch = [];
+            }
+        }
+        if ($batch !== []) {
+            $this->planBatch($batch, $classifier, $sink);
         }
     }
 
+    /**
+     * @param list<ValidatedRow> $batch
+     */
+    private function planBatch(array $batch, InFileClassifier $classifier, PlanSink $sink): void
+    {
+        $passed = array_filter(
+            $batch,
+            static fn (ValidatedRow $row): bool => $classifier->outcome($row->line)->passed(),
+        );
+        $enrolments = $this->storedEnrolments($passed);
+
+        foreach ($batch as $row) {
+            $outcome = $classifier->outcome($row->line);
+            $sink->add(
+                $outcome->passed()
+                    ? self::compare($row, $outcome, $enrolments["{$row->email}\0{$row->courseCode}"] ?? null)
+                    : self::classify($row, $outcome),
+            );
+        }
+    }
+
+    /**
+     * A row that didn't pass the in-file checks: its action and reason follow from the outcome.
+     */
     private static function classify(ValidatedRow $row, InFileOutcome $outcome): PlannedRow
     {
         return match ($outcome) {
@@ -44,13 +84,83 @@ final class DiffPlanner
             InFileOutcome::StaleSource => new PlannedRow($row, Action::Skip, Reason::StaleSource),
             InFileOutcome::DuplicateInFile => new PlannedRow($row, Action::Skip, Reason::DuplicateInFile),
             InFileOutcome::RoleConflict => new PlannedRow($row, Action::Conflict, Reason::RoleConflictInFile),
-            InFileOutcome::Passed, InFileOutcome::WinsName => new PlannedRow(
-                $row,
-                Action::Create,
-                Reason::Ok,
-                winsName: $outcome === InFileOutcome::WinsName,
-            ),
         };
+    }
+
+    /**
+     * A row that passed the in-file checks, compared with the stored enrolment for its email and
+     * course (D13, D17).
+     *
+     * @param ?array<string, string> $enrolment null if there is none
+     */
+    private static function compare(ValidatedRow $row, InFileOutcome $outcome, ?array $enrolment): PlannedRow
+    {
+        $winsName = $outcome === InFileOutcome::WinsName;
+        if ($enrolment === null) {
+            return new PlannedRow($row, Action::Create, Reason::Ok, winsName: $winsName);
+        }
+
+        // DateTimeImmutable objects compare as moments in time, so < and != work on them.
+        $storedUpdatedAt = new DateTimeImmutable($enrolment['source_updated_at']);
+        if ($row->sourceUpdatedAt < $storedUpdatedAt) {
+            return new PlannedRow($row, Action::Skip, Reason::StaleSource);
+        }
+
+        // An equal timestamp with different data is an update (D17).
+        $changed = [];
+        if ($row->role !== $enrolment['role']) {
+            $changed[] = 'role';
+        }
+        if ($row->startsAt != new DateTimeImmutable($enrolment['starts_at'])) {
+            $changed[] = 'starts_at';
+        }
+        if ($row->endsAt != new DateTimeImmutable($enrolment['ends_at'])) {
+            $changed[] = 'ends_at';
+        }
+        if ($row->status !== $enrolment['status']) {
+            $changed[] = 'status';
+        }
+
+        if ($changed === []) {
+            return new PlannedRow($row, Action::Unchanged, Reason::Ok, winsName: $winsName);
+        }
+
+        return new PlannedRow($row, Action::Update, Reason::Ok, $changed, $winsName);
+    }
+
+    /**
+     * The stored enrolments for these rows' email and course pairs, in one query.
+     *
+     * @param array<ValidatedRow> $rows
+     * @return array<string, array<string, string>> keyed by "email\0course"
+     */
+    private function storedEnrolments(array $rows): array
+    {
+        if ($rows === []) {
+            return [];
+        }
+
+        // One "(?, ?)" per row: a batch of 1,000 rows uses 2,000 of PostgreSQL's 65,535 parameters.
+        $pairs = implode(', ', array_fill(0, count($rows), '(?, ?)'));
+        $statement = $this->pdo->prepare(
+            "SELECT u.email, e.course_code, e.role, e.starts_at, e.ends_at, e.status, e.source_updated_at
+             FROM enrolments e
+             JOIN users u ON u.id = e.user_id
+             WHERE (u.email, e.course_code) IN ({$pairs})",
+        );
+        $parameters = [];
+        foreach ($rows as $row) {
+            $parameters[] = $row->email;
+            $parameters[] = $row->courseCode;
+        }
+        $statement->execute($parameters);
+
+        $stored = [];
+        foreach ($statement as $enrolment) {
+            $stored["{$enrolment['email']}\0{$enrolment['course_code']}"] = $enrolment;
+        }
+
+        return $stored;
     }
 
     /**
