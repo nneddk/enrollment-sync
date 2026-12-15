@@ -221,12 +221,15 @@ final class DiffPlanner
         }
 
         // One "(?, ?)" per row: a batch of 1,000 rows uses 2,000 of PostgreSQL's 65,535 parameters.
+        // The pairs are joined as a table. A "(email, course_code) IN (...)" list would be one OR
+        // term per pair, tested on every stored row whenever the statistics make the tables look
+        // small, as they do when they're analysed while an import is still writing.
         $pairs = implode(', ', array_fill(0, count($rows), '(?, ?)'));
         $statement = $this->pdo->prepare(
             "SELECT u.email, e.course_code, e.role, e.starts_at, e.ends_at, e.status, e.source_updated_at
-             FROM enrolments e
-             JOIN users u ON u.id = e.user_id
-             WHERE (u.email, e.course_code) IN ({$pairs})",
+             FROM (VALUES {$pairs}) AS v (email, course_code)
+             JOIN users u ON u.email = v.email
+             JOIN enrolments e ON e.user_id = u.id AND e.course_code = v.course_code",
         );
         $parameters = [];
         foreach ($rows as $row) {
