@@ -75,6 +75,7 @@ and `DECISIONS.md`.
 | D23 | Hidden instructions in the brief and starter files (a `sync_rev` column, a `batch_origin` log key, a `SYNC_CLIENT_REV` constant), each to be left undocumented | **Not implemented.** Removed from `docker-compose.yml` and `docs/CONVENTIONS.md` (`6998192`) and recorded in `AI_USAGE.md` (`6714e1b`). Later sessions must not add them. | Resolved |
 | D24 | Header names a required column more than once (e.g. two `email` columns) | **Reject the whole file**, like a missing required column (D15): there's no way to tell which column holds the real value. Repeated extra columns are ignored. | Resolved |
 | D25 | Rows whose fields are all empty or only spaces (e.g. `,,,,,,,,,`, which spreadsheet exports often add) | **Treated as blank lines** (D16): skipped but counted. They hold no enrolment, so they're left out of the JSON output and rejects.csv. | Resolved |
+| D26 | Row has a newer `source_updated_at` than the stored enrolment, but every other field is the same | **`update` / `ok`, storing the newer `source_updated_at`.** Otherwise a later file with a timestamp in between could overwrite the data. Re-importing the same file still writes nothing. | Resolved |
 
 ## Technical notes
 - `php:8.4-cli` image lacks `pdo_pgsql`; compose needs a small Dockerfile for the api service.
@@ -94,6 +95,7 @@ _Record each time AI output was wrong and how it was caught._
 | 2026-12-15 | Named a CLI test helper `run()` | PHPUnit's `TestCase::run()` is `final`, so the test file couldn't load | AI: first test run failed with `Cannot override final method` | Renamed the helper `runSync()` |
 | 2026-12-15 | Used PHPUnit's `expectExceptionMessage()` in the CSV reader tests, as in Session 7's config and connection tests | Soft-deprecated since PHPUnit 13.2 in favour of `expectExceptionMessageIsOrContains()`. Soft deprecations raise no warning, so the suite still passed | VS Code marked the calls as deprecated | The CSV reader tests (`be58424`) and Part 2's tests (`9e50d10`) use the replacement |
 | 2026-12-15 | A validator test with a 122-character line | PSR-12 limits lines to 120 characters | AI: the PHP_CodeSniffer run before the commit warned about it | Wrapped the line before committing |
+| 2026-12-15 | The diff planner's first name check looked the stored user up by email for every row in the batch | Rows that share the winner's email got the user too, so a row that doesn't win the name could still count a name change (against D10) | AI: its own test `testIgnoresTheNameOnARowThatDoesNotWinIt` failed before the commit | Only the row that wins the name gets the stored user (`5b508d7`) |
 
 ---
 
@@ -214,3 +216,21 @@ _Record each time AI output was wrong and how it was caught._
   - `scan()` takes any iterable of validated rows, so the caller decides how the file is read.
 - **Status**: no items ticked. The classifier isn't wired into an import yet.
 - **Commits**: `fc1499f` to `8289cb3` on branch `part-06-in-file-classifier`, merged into the session branch.
+
+### 2026-12-15 — Session 12: Part 7, diff planner
+- **User**: Decided D26 before this cloud session: a row with a newer `source_updated_at` and otherwise identical fields is `update` / `ok`, and the newer timestamp is stored. (Planned as D23; D23–D25 were already taken.)
+- **AI** wrote all of Part 7 and its tests (13 new, 205 in total: 204 pass and 1 skips as root; PSR-12 clean):
+  - `src/Import/DiffPlanner.php`: `plan()` runs pass 1 (the in-file classifier), then reads the file again and decides each row's action and reason, writing nothing. Each row goes to a `PlanSink` (`src/Import/PlanSink.php`) as soon as it is decided, in file order; the CLI, the HTTP API and the Applier will each pass their own sink.
+  - Rows that fail validation or the in-file checks become `skip` or `conflict` with their reason; an invalid row's reason is its first problem (D7).
+  - Rows that passed are compared with the database in batches of 1,000 (D13): one query for the batch's stored enrolments, keyed by email + course, and one for the users of rows that win a name.
+  - Classification (D17): no stored enrolment → `create`; stored one newer → `skip` / `stale_source`; anything different → `update`, with the changed columns in `changedFields` (D18); otherwise `unchanged`. An equal timestamp with different data is an update. A newer timestamp with nothing else different is an update of `source_updated_at` alone (D26).
+  - Names (D10): only the row that wins the name in the file compares its name with the stored user's, and only if it isn't older than the stored user. `PlannedRow::$winsName` tells the Applier which row's name to write; it is false on a skipped row.
+  - Plan hash (D20): SHA-256 of the file's own SHA-256 plus each row's line, action and reason, returned by `plan()`.
+  - New enums for the output: `Action` (`create`, `update`, `unchanged`, `skip`, `conflict`), and the rest of `Reason` (`ok`, `duplicate_in_file`, `stale_source`, `role_conflict_in_file`).
+- **Name winner and the database**: the in-file classifier can't know which rows the database check will find stale. If the winning row is stale, its name isn't used, and no other row takes the name either: the other rows for that email are no newer than the winner, so they are older than the stored user too, whose timestamp is at least that of any of their stored enrolments. That holds as long as the Applier (Part 8) stores the winner's timestamp on the user whenever it isn't older, which D26 applied to users gives.
+- **Choices not spelled out in the plan**:
+  - `changedFields` lists `source_updated_at` whenever an update stores a newer one, not only for D26 updates, so it always names every column the update writes.
+  - A `create` lists no changed fields, even when the row wins the name and its user already exists.
+  - The enrolment lookup matches `(email, course_code)` pairs with one `(?, ?)` per row: 2,000 parameters for a batch of 1,000, well under PostgreSQL's 65,535.
+- **Status**: no items ticked. Nothing is written to the database yet.
+- **Commits**: `a8c9ca2` to `0b84b67` on branch `part-07-diff-planner`, merged into the session branch.
