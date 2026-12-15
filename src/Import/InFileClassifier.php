@@ -53,6 +53,7 @@ final class InFileClassifier
         foreach ($rows as $row) {
             $classifier->add($row);
         }
+        $classifier->pickNameWinners();
 
         return $classifier;
     }
@@ -102,6 +103,54 @@ final class InFileClassifier
             $this->groups[$group] = 0;
         }
         $this->record($row->line, InFileOutcome::RoleConflict);
+    }
+
+    /**
+     * One person per email: the name comes from the newest row that passed the in-file checks,
+     * and on a tie from the first of them (D10). A skipped or conflicting row never sets a name.
+     *
+     * Each passed row is the first occurrence of its key, in a group with a single key. Sorting
+     * the keys puts each email's keys next to each other, so the winner of each email is found
+     * in one loop, without another map keyed by email.
+     */
+    private function pickNameWinners(): void
+    {
+        // SORT_STRING compares the keys byte by byte. Every key starts with "email\0", so the
+        // keys of one email can't be split up by another email's.
+        ksort($this->firstTimestamps, SORT_STRING);
+
+        $email = null;
+        $winnerLine = 0;
+        $winnerTimestamp = 0;
+        foreach ($this->firstTimestamps as $key => $timestamp) {
+            // The group is everything before the last "\0", the email everything before the first.
+            $line = $this->groups[substr($key, 0, strrpos($key, "\0"))];
+            if ($line === 0) {
+                continue; // a role conflict
+            }
+            $keyEmail = substr($key, 0, strpos($key, "\0"));
+            if ($keyEmail !== $email) {
+                $this->markNameWinner($winnerLine);
+                $email = $keyEmail;
+                $winnerLine = $line;
+                $winnerTimestamp = $timestamp;
+            } elseif ($timestamp > $winnerTimestamp || ($timestamp === $winnerTimestamp && $line < $winnerLine)) {
+                $winnerLine = $line;
+                $winnerTimestamp = $timestamp;
+            }
+        }
+        $this->markNameWinner($winnerLine);
+
+        // Only the outcomes are needed from here on, so the maps' memory is given back.
+        $this->firstTimestamps = [];
+        $this->groups = [];
+    }
+
+    private function markNameWinner(int $line): void
+    {
+        if ($line !== 0) {
+            $this->outcomes[$line] = InFileOutcome::WinsName->value;
+        }
     }
 
     private function record(int $line, InFileOutcome $outcome): void

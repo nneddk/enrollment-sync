@@ -16,6 +16,9 @@ enum InFileOutcome: string
     /** The first row with its email, course and role: it goes on to the database checks. */
     case Passed = 'p';
 
+    /** Passed, and the newest such row for its email, so the user's name comes from it (D10). */
+    case WinsName = 'w';
+
     /** The same email, course and role as an earlier row, but older: skip / stale_source. */
     case StaleSource = 's';
 

@@ -24,8 +24,9 @@ final class InFileClassifierTest extends TestCase
             self::row(3, 'ben@example.com', 'CS101', 'student'),
         ]);
 
+        // Rows 1 and 2 have the same timestamp, so the first of them gives Ana's name (D10).
         self::assertSame(
-            [InFileOutcome::Passed, InFileOutcome::Passed, InFileOutcome::Passed],
+            [InFileOutcome::WinsName, InFileOutcome::Passed, InFileOutcome::WinsName],
             self::outcomes($classifier, 3),
         );
     }
@@ -43,7 +44,7 @@ final class InFileClassifierTest extends TestCase
         ]);
 
         self::assertSame([
-            InFileOutcome::Passed,
+            InFileOutcome::WinsName,
             InFileOutcome::StaleSource,
             InFileOutcome::DuplicateInFile,
             InFileOutcome::DuplicateInFile,
@@ -82,7 +83,7 @@ final class InFileClassifierTest extends TestCase
         ]);
 
         self::assertSame(
-            [InFileOutcome::RoleConflict, InFileOutcome::Passed, InFileOutcome::RoleConflict],
+            [InFileOutcome::RoleConflict, InFileOutcome::WinsName, InFileOutcome::RoleConflict],
             self::outcomes($classifier, 3),
         );
     }
@@ -126,7 +127,7 @@ final class InFileClassifierTest extends TestCase
             self::row(2, 'ana@example.com', 'CS101', 'student'),
         ]);
 
-        self::assertSame([InFileOutcome::Invalid, InFileOutcome::Passed], self::outcomes($classifier, 2));
+        self::assertSame([InFileOutcome::Invalid, InFileOutcome::WinsName], self::outcomes($classifier, 2));
     }
 
     public function testDoesNotLetAnInvalidRowCauseARoleConflict(): void
@@ -138,7 +139,88 @@ final class InFileClassifierTest extends TestCase
             ]),
         ]);
 
-        self::assertSame([InFileOutcome::Passed, InFileOutcome::Invalid], self::outcomes($classifier, 2));
+        self::assertSame([InFileOutcome::WinsName, InFileOutcome::Invalid], self::outcomes($classifier, 2));
+    }
+
+    public function testTakesTheNameFromTheNewestPassedRowOfEachEmail(): void
+    {
+        $classifier = InFileClassifier::scan([
+            self::row(1, 'ana@example.com', 'CS101', 'student', '2026-02-10T08:00:00Z'),
+            self::row(2, 'ben@example.com', 'CS101', 'student', '2026-02-12T08:00:00Z'),
+            self::row(3, 'ana@example.com', 'BIO150', 'student', '2026-02-11T08:00:00Z'),
+            self::row(4, 'ana@example.com', 'PHY210', 'student', '2026-02-09T08:00:00Z'),
+            self::row(5, 'ben@example.com', 'BIO150', 'student', '2026-02-11T08:00:00Z'),
+        ]);
+
+        self::assertSame([
+            InFileOutcome::Passed,
+            InFileOutcome::WinsName,
+            InFileOutcome::WinsName,
+            InFileOutcome::Passed,
+            InFileOutcome::Passed,
+        ], self::outcomes($classifier, 5));
+    }
+
+    public function testTakesTheNameFromTheFirstOfTheNewestRowsOnATie(): void
+    {
+        $classifier = InFileClassifier::scan([
+            self::row(1, 'ana@example.com', 'PHY210', 'student', '2026-02-09T08:00:00Z'),
+            self::row(2, 'ana@example.com', 'CS101', 'student', '2026-02-11T08:00:00Z'),
+            self::row(3, 'ana@example.com', 'BIO150', 'student', '2026-02-11T08:00:00Z'),
+        ]);
+
+        // Row 3's key sorts before row 2's, but row 2 comes first in the file.
+        self::assertSame(
+            [InFileOutcome::Passed, InFileOutcome::WinsName, InFileOutcome::Passed],
+            self::outcomes($classifier, 3),
+        );
+    }
+
+    public function testNeverTakesTheNameFromASkippedOrConflictingRow(): void
+    {
+        $classifier = InFileClassifier::scan([
+            self::row(1, 'ana@example.com', 'CS101', 'student', '2026-02-10T08:00:00Z'),
+            // A newer duplicate (D3), and a newer role conflict: neither is applied.
+            self::row(2, 'ana@example.com', 'CS101', 'student', '2026-02-20T08:00:00Z'),
+            self::row(3, 'ana@example.com', 'ENG120', 'student', '2026-02-21T08:00:00Z'),
+            self::row(4, 'ana@example.com', 'ENG120', 'teacher', '2026-02-22T08:00:00Z'),
+        ]);
+
+        self::assertSame([
+            InFileOutcome::WinsName,
+            InFileOutcome::DuplicateInFile,
+            InFileOutcome::RoleConflict,
+            InFileOutcome::RoleConflict,
+        ], self::outcomes($classifier, 4));
+    }
+
+    public function testGivesNoNameWinnerToAnEmailWithOnlyConflicts(): void
+    {
+        $classifier = InFileClassifier::scan([
+            self::row(1, 'ana@example.com', 'ENG120', 'assistant'),
+            self::row(2, 'ana@example.com', 'ENG120', 'teacher'),
+            self::row(3, 'ben@example.com', 'ENG120', 'teacher'),
+        ]);
+
+        self::assertSame(
+            [InFileOutcome::RoleConflict, InFileOutcome::RoleConflict, InFileOutcome::WinsName],
+            self::outcomes($classifier, 3),
+        );
+    }
+
+    public function testKeepsEmailsThatStartTheSameApart(): void
+    {
+        // "ana@example.com" is the start of "ana@example.com.au", and "\0" sorts before ".".
+        $classifier = InFileClassifier::scan([
+            self::row(1, 'ana@example.com', 'CS101', 'student', '2026-02-10T08:00:00Z'),
+            self::row(2, 'ana@example.com.au', 'CS101', 'student', '2026-02-11T08:00:00Z'),
+            self::row(3, 'ana@example.com', 'BIO150', 'student', '2026-02-09T08:00:00Z'),
+        ]);
+
+        self::assertSame(
+            [InFileOutcome::WinsName, InFileOutcome::WinsName, InFileOutcome::Passed],
+            self::outcomes($classifier, 3),
+        );
     }
 
     public function testKeepsLineNumbersAcrossLinesWithoutARow(): void
