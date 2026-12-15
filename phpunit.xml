@@ -15,6 +15,13 @@
         </testsuite>
     </testsuites>
 
+    <!-- The 200,000-row memory tests are slow: they run only when the slow group is asked for. -->
+    <groups>
+        <exclude>
+            <group>slow</group>
+        </exclude>
+    </groups>
+
     <php>
         <!-- Tests always use the sync_test database. force="true" overrides the
              DB_NAME=sync that docker-compose.yml sets, so tests can't touch dev data. -->
