@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace EnrolmentSync\Tests\Unit\Import;
 
 use DateTimeImmutable;
+use EnrolmentSync\Csv\CsvReader;
 use EnrolmentSync\Csv\CsvRecord;
 use EnrolmentSync\Import\InFileClassifier;
 use EnrolmentSync\Import\InFileOutcome;
@@ -16,6 +17,26 @@ use PHPUnit\Framework\TestCase;
 
 final class InFileClassifierTest extends TestCase
 {
+    public function testClassifiesTheSampleFile(): void
+    {
+        $reader = CsvReader::open(dirname(__DIR__, 3) . '/sample/enrolments_sample.csv');
+        $rows = (static function () use ($reader): iterable {
+            foreach ($reader->records() as $record) {
+                yield Validator::validate($record);
+            }
+        })();
+
+        $classifier = InFileClassifier::scan($rows);
+
+        // Every email but user15's is on one row, so each row that passes gives its user's name.
+        $expected = array_fill(1, 36, InFileOutcome::WinsName);
+        $expected[5] = InFileOutcome::Invalid; // two @ signs
+        $expected[10] = InFileOutcome::Invalid; // empty last_name
+        $expected[15] = InFileOutcome::RoleConflict; // user15@example.com, ENG120, assistant
+        $expected[16] = InFileOutcome::RoleConflict; // USER15@EXAMPLE.COM, ENG120, teacher
+        self::assertSame(array_values($expected), self::outcomes($classifier, 36));
+    }
+
     public function testPassesRowsWithDifferentKeys(): void
     {
         $classifier = InFileClassifier::scan([
