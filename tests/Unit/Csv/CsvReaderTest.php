@@ -136,6 +136,21 @@ final class CsvReaderTest extends TestCase
         ));
     }
 
+    public function testRejectsARequiredColumnNamedTwice(): void
+    {
+        $this->expectException(CsvException::class);
+        $this->expectExceptionMessage('Column(s) named more than once: email');
+
+        CsvReader::open($this->csvFile(self::HEADER . ",Email\n"));
+    }
+
+    public function testAllowsAnExtraColumnNamedTwice(): void
+    {
+        $records = $this->readCsv(self::HEADER . ",notes,notes\n" . self::ROW . ",a,b\n");
+
+        self::assertSame('jane@example.com', $records[0]->values['email']);
+    }
+
     public function testRejectsAFileWithNoHeader(): void
     {
         $this->expectException(CsvException::class);

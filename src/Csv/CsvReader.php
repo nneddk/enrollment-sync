@@ -145,7 +145,7 @@ final readonly class CsvReader
      *
      * @param list<string> $columns
      * @return array<string, int>
-     * @throws CsvException if a required column is missing
+     * @throws CsvException if a required column is missing, or named more than once (D24)
      */
     private static function locateRequiredColumns(array $columns): array
     {
@@ -153,10 +153,13 @@ final readonly class CsvReader
 
         $positions = [];
         $missing = [];
+        $repeated = [];
         foreach (self::REQUIRED_COLUMNS as $required) {
             $found = array_keys($names, $required, true);
             if ($found === []) {
                 $missing[] = $required;
+            } elseif (count($found) > 1) {
+                $repeated[] = $required;
             } else {
                 $positions[$required] = $found[0];
             }
@@ -164,6 +167,9 @@ final readonly class CsvReader
 
         if ($missing !== []) {
             throw new CsvException('Missing required column(s): ' . implode(', ', $missing));
+        }
+        if ($repeated !== []) {
+            throw new CsvException('Column(s) named more than once: ' . implode(', ', $repeated));
         }
 
         return $positions;
