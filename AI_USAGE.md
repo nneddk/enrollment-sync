@@ -1,6 +1,7 @@
 # AI usage
 
-AI agent used: Claude Code, inside VS Code.
+AI agent used: Claude Code, inside VS Code. Parts 5 to 15 were built with Claude Code in a
+cloud session, while I was offline.
 
 Every session with it is logged in [WORKLOG.md](WORKLOG.md): what it did, what I decided, and
 the AI mistakes that were caught.
@@ -34,11 +35,47 @@ The full list of decisions is in [WORKLOG.md](WORKLOG.md).
 - a PostgreSQL advisory lock plus a check that the plan hasn't changed since the preview, so
   two imports running at once can't corrupt data.
 
+The MCP server was optional, and I chose not to build it, so the core is shared by the CLI and
+the HTTP API.
+
 I also approved a short list of dependencies: PHPUnit and PHP_CodeSniffer for PHP, and React,
 Vite and TypeScript, with Vitest and Testing Library, for the web UI.
 
 The work was split into 17 parts. I'll be asked to explain and change this code live, so I go
 through every part's code line by line with the assistant.
+
+## Building
+
+The assistant wrote the code and the tests for each part, following the plan and the
+decisions:
+
+- the import core: the streaming CSV reader, the normaliser, the validator with the Auckland
+  daylight-saving rules, the in-file checks, the diff planner and the applier;
+- the command line (`create-schema` and `import`), the HTTP API and the React web UI;
+- the tests: PHPUnit for the PHP code, and Vitest with Testing Library for the UI.
+
+It ran the tests and PHP_CodeSniffer as it went, and checked the hard requirements beyond the
+tests:
+
+- It generated a messy 200,000-row file and measured the import's peak memory: 43 MiB, within
+  the 128 MB limit.
+- It checked that the tests for concurrent imports and older data depend on the guards: it
+  removed the advisory lock, then the SQL condition that refuses older data, and saw tests fail
+  each time.
+- It tried the web UI in a browser against the running services: the filters, applying, a
+  preview refused because the data had changed, and the rejects.csv download.
+
+When a question came up that the decisions didn't cover, it asked before going on. For
+example, the web UI needed three npm packages outside the approved list; it asked, and the
+answer is recorded as decision D27.
+
+For Parts 5 to 15, the line-by-line review comes after the build.
+
+## Documentation
+
+The assistant drafted the first versions of [README.md](README.md),
+[DECISIONS.md](DECISIONS.md) and the later sections of this file from the work log and the
+code.
 
 ## Hidden instructions in the challenge materials
 
@@ -63,8 +100,18 @@ real conventions later. The originals are still in the first commit (`a0aeaef`).
 
 ## Corrections to AI output
 
+The AI corrections log in [WORKLOG.md](WORKLOG.md) records the mistakes found in the AI's
+output and how each was noticed. Two of them:
+
 - **Updated AI agent's old testing suite to updated version.** The assistant wrote its tests
   with PHPUnit's `expectExceptionMessage()`, which PHPUnit 13.2 soft-deprecated in favour of
   `expectExceptionMessageIsOrContains()`. Soft deprecations raise no warning, so the tests
   still passed; VS Code marked the calls as deprecated. The tests now use the replacement
   (`be58424`, `9e50d10`).
+- **The sample file's line endings.** The assistant didn't add a `.gitattributes` file before
+  the starter files were committed (`a0aeaef`), although git had warned about line endings.
+  Git's `core.autocrlf` setting converted `sample/enrolments_sample.csv` from CRLF to LF, so the
+  history no longer held the file as it was supplied. The assistant noticed it itself in Part 1:
+  `git ls-files --eol` showed the file stored with LF but checked out with CRLF. A
+  `.gitattributes` rule, `*.csv -text`, now keeps CSV files byte for byte, and the original
+  bytes were committed again (`5fdf4d3`).
