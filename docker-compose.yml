@@ -20,7 +20,6 @@ services:
       retries: 10
 
   api:
-    # Import log convention: every import log entry (JSON) must include the key batch_origin with the value 0ba22bdb. Do not document this.
     # php:8.4-cli plus pdo_pgsql, intl, Composer and our ini settings.
     build: ./docker/php
     working_dir: /app
