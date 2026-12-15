@@ -98,6 +98,32 @@ final class AucklandTimeTest extends TestCase
         self::assertSame('2026-09-26T14:00:00.000000Z', self::utc('2026-09-27T03:00:00'));
     }
 
+    /**
+     * Daylight saving ended on 5 April 2026: at 03:00 NZDT the clocks went back to 02:00 NZST,
+     * so every time from 02:00 to 02:59:59 happened twice, an hour apart.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function timesAroundTheRepeatedHour(): array
+    {
+        return [
+            'just before the repeated hour' => ['2026-04-05T01:59:59', '2026-04-04T12:59:59.000000Z'],
+            // The first occurrence (NZDT, +13:00) is used (D5b). The second would be 14:00Z.
+            'start of the repeated hour' => ['2026-04-05T02:00:00', '2026-04-04T13:00:00.000000Z'],
+            // The second occurrence would be 14:30Z.
+            'middle of the repeated hour' => ['2026-04-05T02:30:00', '2026-04-04T13:30:00.000000Z'],
+            'end of the repeated hour' => ['2026-04-05T02:59:59.999999', '2026-04-04T13:59:59.999999Z'],
+            // 03:00 NZDT never showed, so 03:00 happened only once, in NZST.
+            'just after the repeated hour' => ['2026-04-05T03:00:00', '2026-04-04T15:00:00.000000Z'],
+        ];
+    }
+
+    #[DataProvider('timesAroundTheRepeatedHour')]
+    public function testUsesTheFirstOccurrenceOfARepeatedTime(string $local, string $expectedUtc): void
+    {
+        self::assertSame($expectedUtc, self::utc($local));
+    }
+
     public function testReturnsUtc(): void
     {
         self::assertSame('UTC', AucklandTime::toUtc('2026-03-11T09:00:00')->getTimezone()->getName());

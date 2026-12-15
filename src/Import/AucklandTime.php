@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EnrolmentSync\Import;
 
+use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
 
@@ -34,11 +35,8 @@ final class AucklandTime
             return null;
         }
 
-        $local = DateTimeImmutable::createFromFormat(
-            '!' . self::WALL_CLOCK,
-            $wallClock,
-            new DateTimeZone('Pacific/Auckland'),
-        );
+        $zone = new DateTimeZone('Pacific/Auckland');
+        $local = DateTimeImmutable::createFromFormat('!' . self::WALL_CLOCK, $wallClock, $zone);
 
         // When daylight saving starts, the clocks skip from 02:00 to 03:00, so 02:30 never
         // happens. PHP doesn't reject such a time: it moves it an hour later. Converting back
@@ -47,7 +45,17 @@ final class AucklandTime
             return null;
         }
 
-        return $local->setTimezone(new DateTimeZone('UTC'));
+        // When daylight saving ends, the clocks go back from 03:00 to 02:00, so 02:30 happens
+        // twice, an hour apart. PHP picks the second time; the first is used instead (D5b).
+        // New Zealand's clocks always change by one hour, so if the moment an hour earlier
+        // shows the same local time, that moment is the first occurrence.
+        $utc = $local->setTimezone(new DateTimeZone('UTC'));
+        $hourEarlier = $utc->sub(new DateInterval('PT1H'));
+        if ($hourEarlier->setTimezone($zone)->format(self::WALL_CLOCK) === $wallClock) {
+            return $hourEarlier;
+        }
+
+        return $utc;
     }
 
     /**
