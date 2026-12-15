@@ -110,7 +110,10 @@ _Record each time AI output was wrong and how it was caught._
 
 | Date | What AI produced | What was wrong | How I noticed | Fix |
 |---|---|---|---|---|
-| | | | | |
+| 2026-12-15 | Committed the starter files (`a0aeaef`) before any `.gitattributes` existed, despite git's line-ending warning | `core.autocrlf` silently converted `sample/enrolments_sample.csv` from CRLF to LF, so the history no longer held the file as supplied | AI spotted it in Session 6: `git ls-files --eol` showed `i/lf w/crlf` | `*.csv -text` in `.gitattributes`, then re-committed the original bytes (`5fdf4d3`) |
+| 2026-12-15 | First `phpunit.xml`, with separate `unit` and `integration` suites | PHPUnit refuses to run when a listed folder (`tests/Unit`) doesn't exist yet | First test run failed: `Test directory "/app/tests/Unit" not found` | One suite covering all of `tests/` |
+| 2026-12-15 | Tutoring: cited decisions and build steps by number only ("D15", "Part 3") | I couldn't follow without looking each one up | I asked what they were | Every reference now gets a short description and a clickable link to its line |
+| 2026-12-15 | Tutoring: asked me about PDO drivers and `libpq` before explaining them | Assumed PHP knowledge I don't have | I said I'm completely new to PHP | PHP ecosystem concepts are explained on first use; questions only cover what has been taught |
 
 ---
 
@@ -156,3 +159,36 @@ _Record each time AI output was wrong and how it was caught._
 - **User** (revised): the goal is to understand the logic and be able to change it, not to type every line.
   - AI now writes boilerplate (config, Docker, scaffolding, plumbing, fixtures) and explains it block by block.
   - AI writes core logic in small steps with line-by-line explanations. The user checks their understanding by making small changes themselves before moving on.
+
+### 2026-12-15 — Session 6: Part 1, environment and tooling
+- **AI** wrote all of Part 1 (boilerplate):
+  - `.gitattributes` (LF for text files, CSVs kept byte for byte) and `.gitignore`.
+  - `docker/php/Dockerfile`: `php:8.4-cli` plus `pdo_pgsql`, `intl` and Composer. `docker/php/app.ini`: `memory_limit=128M`, 64M uploads.
+  - `docker-compose.yml`: the api service builds that image and gets `DB_PORT`; the db service runs a test-database init script and its healthcheck goes over TCP.
+  - `docker/db/create-test-db.sql`: creates `sync_test` the first time the volume is initialised.
+  - `composer.json`: PSR-4 `EnrolmentSync\` → `src/` and `EnrolmentSync\Tests\` → `tests/`. Composer chose PHPUnit 13.5.2 and PHP_CodeSniffer 4.0.4.
+  - `phpunit.xml`: fails on deprecations, notices, warnings and risky tests; forces `DB_NAME=sync_test`. A smoke test checks the tests are connected to `sync_test`.
+- **User**: reviewed each file in a walkthrough and answered understanding checks on CSV line endings, `.gitignore` anchoring, why the plain image can't reach Postgres, why tests need their own database, PSR-4 autoloading, `strict_types`, and `use` for global classes. Predicted the effect of removing `force="true"`; AI ran it on a temporary copy of the config, and the test failed because it connected to `sync`.
+- **Result**: `docker compose run --rm api vendor/bin/phpunit` passes (1 test).
+- **Deviations from the plan**:
+  - The ini settings live in their own file (`app.ini`) instead of inline in the Dockerfile.
+  - The db healthcheck runs `pg_isready` over TCP. During first-time setup Postgres listens only on a local socket, so the starter's check could report "ready" before the api could connect.
+  - One PHPUnit suite covers all of `tests/`, because PHPUnit won't run with a listed folder that doesn't exist yet. Run a subset by path, e.g. `vendor/bin/phpunit tests/Unit`.
+- **Found**: commit `a0aeaef` had converted the sample CSV to LF (see the AI corrections log). Restored.
+- **User** (process changes):
+  - Every reference to a decision, build step or file gets a short description and a clickable link.
+  - I'm completely new to PHP, not just its syntax: extensions, PDO, Composer and ini settings get explained on first use, and questions only cover what has been taught.
+  - From Part 2 on, AI writes all of a part's code and gets the tests passing first, then walks me through it.
+  - Every commit is a single step. AI commits each step during the build.
+- **To revisit**: the autoloader builds the file path from the namespace, so the file must match it, case included; PHP's error names (`TypeError`, "Class not found") rather than JavaScript's (`ReferenceError`, `NaN`).
+- **Commits**:
+  - `d19cc0a` Force LF line endings except for CSV files
+  - `5fdf4d3` Restore the sample CSV's original CRLF line endings
+  - `b30b568` Ignore dependencies, runtime files and local env
+  - `b26a273` Build the api image with pdo_pgsql, intl and Composer
+  - `64f68fa` Pass DB_PORT to the api service
+  - `0aecc76` Create a sync_test database on first start
+  - `03041bd` Check database readiness over TCP
+  - `f3bfe8e` Add Composer project with PSR-4 autoloading and dev tools
+  - `993315a` Add PHPUnit config and database smoke test
+  - plus this log entry
