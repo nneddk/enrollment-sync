@@ -30,10 +30,12 @@ final class Applier
     }
 
     /**
+     * @param ?string $expectedPlanHash the plan hash of the preview the user saw, if any
+     * @throws PlanChangedException if the plan differs from the preview's; nothing is written
      * @throws CsvException if the file can't be read or its header is unusable
      * @throws PDOException if the database fails; nothing is written
      */
-    public function apply(string $path): ApplyResult
+    public function apply(string $path, ?string $expectedPlanHash = null): ApplyResult
     {
         $this->pdo->beginTransaction();
         try {
@@ -44,6 +46,15 @@ final class Applier
             $writer = new EnrolmentWriter($this->pdo, $this->batchSize);
             $planHash = (new DiffPlanner($this->pdo, $this->batchSize))->plan($path, $writer);
             $writer->flush();
+
+            // The plan is made again under the lock. If the file or the database has changed it
+            // since the preview, the user hasn't seen what would happen, so everything written
+            // is rolled back (D20).
+            if ($expectedPlanHash !== null && $planHash !== $expectedPlanHash) {
+                throw new PlanChangedException(
+                    'The import has changed since it was previewed. Preview the file again before applying it.',
+                );
+            }
             $this->pdo->commit();
         } catch (Throwable $e) {
             $this->pdo->rollBack();

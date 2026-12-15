@@ -10,8 +10,11 @@ use EnrolmentSync\Db\ConnectionFactory;
 use EnrolmentSync\Db\Schema;
 use EnrolmentSync\Import\Action;
 use EnrolmentSync\Import\Applier;
+use EnrolmentSync\Import\DiffPlanner;
 use EnrolmentSync\Import\EnrolmentWriter;
+use EnrolmentSync\Import\PlanChangedException;
 use EnrolmentSync\Import\PlannedRow;
+use EnrolmentSync\Import\PlanSink;
 use EnrolmentSync\Import\Reason;
 use EnrolmentSync\Import\Validator;
 use PDO;
@@ -202,6 +205,50 @@ final class ApplierTest extends TestCase
         $writer->flush();
 
         self::assertSame($before, $this->snapshot());
+    }
+
+    public function testAppliesWhenThePlanIsTheOnePreviewed(): void
+    {
+        $file = $this->csv([]);
+        $previewHash = $this->preview($file);
+
+        $result = (new Applier($this->pdo))->apply($file, $previewHash);
+
+        self::assertSame(1, $result->counts['create']);
+        self::assertSame($previewHash, $result->planHash);
+    }
+
+    public function testRefusesWhenThePlanChangedSinceThePreview(): void
+    {
+        $applier = new Applier($this->pdo);
+        $file = $this->csv([]);
+        $previewHash = $this->preview($file);
+        // Another import stores the enrolment in the meantime, so row 1 is no longer a create.
+        $applier->apply($this->csv(['status' => 'suspended']));
+        $before = $this->snapshot();
+
+        try {
+            $applier->apply($file, $previewHash);
+            self::fail('Expected the apply to be refused.');
+        } catch (PlanChangedException $e) {
+            self::assertStringContainsString('Preview the file again', $e->getMessage());
+        }
+        self::assertSame($before, $this->snapshot());
+        self::assertFalse($this->pdo->inTransaction());
+    }
+
+    /**
+     * Plans the file without writing, as a preview does.
+     *
+     * @return string the plan hash
+     */
+    private function preview(string $file): string
+    {
+        return (new DiffPlanner($this->pdo))->plan($file, new class implements PlanSink {
+            public function add(PlannedRow $row): void
+            {
+            }
+        });
     }
 
     /**
