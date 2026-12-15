@@ -44,17 +44,15 @@ Rules that hold for every import:
 You need Docker with Docker Compose. Everything else runs in containers: PHP 8.4,
 PostgreSQL 16 and Node 22.
 
-After cloning, install the PHP dependencies into `vendor/`, which isn't in git:
-
-```bash
-docker compose run --rm api composer install
-```
-
-Then start everything:
+Start everything:
 
 ```bash
 docker compose up
 ```
+
+The first start installs the PHP dependencies into `vendor/`, which isn't in git, from
+`composer.lock`. After a change to `composer.lock`, run
+`docker compose run --rm api composer install`.
 
 | Service | Address | What it runs |
 |---|---|---|

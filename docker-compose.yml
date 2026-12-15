@@ -25,6 +25,15 @@ services:
     working_dir: /app
     volumes:
       - ./:/app
+    # vendor/ isn't in git. Whichever container starts first installs it from composer.lock, so a
+    # fresh clone works with `docker compose up`, and with `docker compose run` before it.
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        if [ ! -f vendor/autoload.php ]; then composer install --no-interaction --quiet || exit 1; fi;
+        exec docker-php-entrypoint "$$@"
+      - --
     environment:
       DB_HOST: db
       # The port Postgres listens on inside the compose network, not the host mapping above.
