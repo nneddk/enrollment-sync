@@ -1,0 +1,7 @@
+# Text files are stored and checked out with LF, whatever core.autocrlf says.
+# Shell scripts and the bin/ entry points break inside Linux containers with CRLF.
+* text=auto eol=lf
+
+# CSV files are test data, and some fixtures must keep CRLF line endings.
+# -text tells git to keep their bytes exactly as they are.
+*.csv -text
