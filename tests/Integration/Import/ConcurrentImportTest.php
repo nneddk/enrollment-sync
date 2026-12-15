@@ -76,6 +76,78 @@ final class ConcurrentImportTest extends TestCase
         self::assertSame(1, $this->pdo->query('SELECT count(*) FROM enrolments')->fetchColumn());
     }
 
+    public function testConcurrentImportsOfOlderAndNewerFilesKeepTheNewerData(): void
+    {
+        $older = $this->csv(...self::users(200, ['status' => 'active', 'first_name' => 'Old']));
+        $newer = $this->csv(...self::users(200, [
+            'status' => 'suspended',
+            'first_name' => 'New',
+            'source_updated_at' => '2026-02-11T08:00:00',
+        ]));
+
+        $results = $this->runTogether($older, $newer);
+
+        // Whichever ran second either updated everything (newer second) or skipped it as
+        // stale_source (older second); either way, each row was created once.
+        self::assertSame(200, $results[0]['create'] + $results[1]['create']);
+        self::assertSame(
+            [['suspended', 'New', '2026-02-10 19:00:00+00', 200]],
+            $this->pdo->query(
+                'SELECT e.status, u.first_name, e.source_updated_at, count(*)
+                 FROM enrolments e JOIN users u ON u.id = e.user_id
+                 GROUP BY 1, 2, 3',
+            )->fetchAll(PDO::FETCH_NUM),
+        );
+    }
+
+    public function testConcurrentImportsOfTheSameFileCreateEachRowOnce(): void
+    {
+        $file = $this->csv(...self::users(200, []));
+
+        $results = $this->runTogether($file, $file);
+
+        // The second import waited for the first, then found every row already stored.
+        self::assertSame([200, 200], [
+            $results[0]['create'] + $results[1]['create'],
+            $results[0]['unchanged'] + $results[1]['unchanged'],
+        ]);
+        self::assertSame(200, $this->pdo->query('SELECT count(*) FROM enrolments')->fetchColumn());
+        self::assertSame(200, $this->pdo->query('SELECT count(*) FROM users')->fetchColumn());
+    }
+
+    /**
+     * Rows for $count users, user1@example.com onwards, each with the same changed values.
+     *
+     * @param array<string, string> $values
+     * @return list<array<string, string>>
+     */
+    private static function users(int $count, array $values): array
+    {
+        return array_map(
+            static fn (int $n): array => ['email' => "user{$n}@example.com", ...$values],
+            range(1, $count),
+        );
+    }
+
+    /**
+     * Starts an import of each file at the same time, and waits for both.
+     *
+     * @return list<array<string, int>> each import's counts by action
+     */
+    private function runTogether(string $first, string $second): array
+    {
+        $imports = [$this->start($first), $this->start($second)];
+
+        $results = [];
+        foreach ($imports as $import) {
+            [$exitCode, $output] = $this->finish($import);
+            self::assertSame(0, $exitCode, $output);
+            $results[] = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
+        }
+
+        return $results;
+    }
+
     /**
      * Starts an import of the file in a new process.
      *
