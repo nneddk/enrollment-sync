@@ -184,6 +184,14 @@ final class CsvReaderTest extends TestCase
         self::assertSame("Mary\nAnn", $records[0]->values['first_name']);
     }
 
+    #[DataProvider('lineEndings')]
+    public function testSkipsBlankLinesButCountsThem(string $eol): void
+    {
+        $records = $this->readCsv(self::HEADER . $eol . self::ROW . $eol . $eol . $eol . self::ROW . $eol . $eol);
+
+        self::assertSame([1, 4], self::lines($records));
+    }
+
     public function testAQuoteInsideAQuotedFieldIsWrittenTwice(): void
     {
         $row = str_replace(',Doe,', ',"O""Brien",', self::ROW);

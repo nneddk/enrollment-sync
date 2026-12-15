@@ -97,6 +97,11 @@ final readonly class CsvReader
             // fgetcsv() reads a whole record, so a quoted field spanning several lines is one record.
             while (($fields = fgetcsv($handle, null, $this->delimiter, self::ENCLOSURE, self::ESCAPE)) !== false) {
                 $line++;
+                // fgetcsv() returns [null] for a blank line. It is skipped, but still counted,
+                // so line N stays spreadsheet row N + 1 (D16).
+                if ($fields === [null]) {
+                    continue;
+                }
                 yield $this->toRecord($line, $fields);
             }
         } finally {
