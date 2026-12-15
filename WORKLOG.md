@@ -14,7 +14,7 @@ and `DECISIONS.md`.
 - [x] `php bin/sync import --file <csv> [--dry-run] [--format=json|text]`
 - [x] HTTP API (PHP)
 - [ ] Web UI (React + TS + Vite): upload → preview w/ filters → apply → result → rejects.csv
-- [ ] `docker compose up` starts everything (db, api, web)
+- [x] `docker compose up` starts everything (db, api, web)
 - [ ] Automated tests (PHP + UI)
 - [ ] README.md
 - [ ] DECISIONS.md
@@ -76,6 +76,7 @@ and `DECISIONS.md`.
 | D24 | Header names a required column more than once (e.g. two `email` columns) | **Reject the whole file**, like a missing required column (D15): there's no way to tell which column holds the real value. Repeated extra columns are ignored. | Resolved |
 | D25 | Rows whose fields are all empty or only spaces (e.g. `,,,,,,,,,`, which spreadsheet exports often add) | **Treated as blank lines** (D16): skipped but counted. They hold no enrolment, so they're left out of the JSON output and rejects.csv. | Resolved |
 | D26 | Row has a newer `source_updated_at` than the stored enrolment, but every other field is the same | **`update` / `ok`, storing the newer `source_updated_at`.** Otherwise a later file with a timestamp in between could overwrite the data. Re-importing the same file still writes nothing. | Resolved |
+| D27 | npm packages outside the approved list: `@types/react` and `@types/react-dom` (in Vite's `react-ts` template; React ships no types, and strict TypeScript can't compile it without them), and `@testing-library/dom` (a required peer of the approved `@testing-library/react`) | **Approved by the user (Session 17)**, as dev dependencies. The template's `@types/node` and `oxlint` are left out. | Resolved |
 
 ## Technical notes
 - `php:8.4-cli` image lacks `pdo_pgsql`; compose needs a small Dockerfile for the api service.
@@ -336,3 +337,29 @@ _Record each time AI output was wrong and how it was caught._
   - Some browsers send the whole path of an uploaded file, so only its base name is kept.
 - **Status**: ticked the HTTP API deliverable, and the import core, now shared by the CLI and the API (the UI goes through the API; the optional MCP server was skipped).
 - **Commits**: `d2a0c2b` to `c512ce0` on branch `part-11-http-api`, merged into the session branch.
+
+### 2026-12-15 — Session 17: Part 12, web scaffold and API client
+- **User**: Approved D27 when the AI asked: the three npm packages outside the approved list.
+- **AI** wrote all of Part 12 and its tests (11 web tests; the PHP suite is unchanged at 301):
+  - `web/` from Vite's `react-ts` template (Vite 8, React 19, TypeScript 7):
+    - `"strict": true` is written out in both `tsconfig` files. It's TypeScript 7's default, but the conventions ask for it to be on.
+    - The template's demo page, images, icons and CSS are left out; `App` is only a heading until Part 13. So are `@types/node` and `oxlint` (D27).
+  - `web/vite.config.ts`: the dev server forwards `/api` to `API_PROXY_TARGET`, or `http://localhost:8080` when Vite runs outside Docker. The variable is read with Vite's `loadEnv`, not given the `VITE_` prefix, so it never reaches the browser's code. Reading it without Node's `process` is what lets `@types/node` go.
+  - `docker-compose.yml`: the web service runs `npm ci && npm run dev -- --host` on port 5173, with `API_PROXY_TARGET=http://api:8080`.
+  - `web/src/api.ts`:
+    - Types that mirror the API's JSON: `Preview`, `RowsPage`, `PreviewRow`, `ApplyResult`, and the `ACTIONS` and `REASONS` lists.
+    - `createPreview()`, `getRows()`, `applyPreview()`, and `rejectsUrl()` for the download link.
+    - Every failure is an `ApiError`, with a message the UI can show as it is and the HTTP status (0 when the server can't be reached). `PLAN_CHANGED` names the 409 that apply answers when the plan has changed (D20).
+  - `web/src/api.test.ts` (Vitest, `fetch` mocked) checks:
+    - each request's URL, method and body;
+    - the API's own error messages, error responses that aren't JSON (such as the dev proxy's when the API is down), an unreachable server, and a success that isn't JSON.
+- **Checked by hand on the compose services**:
+  - Through the dev server, the page loads, `/api` reaches the PHP API (its JSON 404), and the sample uploads.
+  - A 200,000-row file previews in 13 s and applies in 19.5 s, and its 5 MB rejects.csv downloads, with no proxy time-outs.
+- **Environment**: as with the api image (Session 10), npm inside the container needed this cloud session's network certificates. The web service was run with a local compose override that adds them; `docker-compose.yml` doesn't have it.
+- **Choices not spelled out in the plan**:
+  - Responses aren't checked field by field at run time: the types are the contract with the PHP API, which its tests pin down.
+  - `getRows()` always sends all three parameters, an empty filter as an empty value, as in the plan's `?action=&reason=&page=`.
+  - The web service keeps `node_modules` in a volume of its own. Otherwise `npm ci` in the Linux container would write Linux builds of native packages into the host's checkout, and rewrite that folder on every start. With the services up, the web tests run with `docker compose run --rm web npm test`.
+- **Status**: ticked `docker compose up` starting everything: db, api and web.
+- **Commits**: `fd982f5` to `b8ec215` on branch `part-12-web-scaffold`, merged into the session branch.
