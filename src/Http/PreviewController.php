@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace EnrolmentSync\Http;
 
+use BackedEnum;
 use Closure;
 use EnrolmentSync\Csv\CsvException;
 use EnrolmentSync\Csv\CsvReader;
+use EnrolmentSync\Import\Action;
 use EnrolmentSync\Import\DiffPlanner;
+use EnrolmentSync\Import\Reason;
 use PDO;
 use RuntimeException;
 use Throwable;
@@ -18,6 +21,8 @@ use Throwable;
  */
 final class PreviewController
 {
+    private const PAGE_SIZE = 50;
+
     /**
      * @param Closure(): PDO $connect opens a database connection, for the requests that need one
      */
@@ -79,5 +84,61 @@ final class PreviewController
         }
 
         return Response::json($meta, 201);
+    }
+
+    /**
+     * GET /api/previews/{id}/rows?action=&reason=&page=: one page of the preview's rows, in file
+     * order. An empty or missing filter matches every row.
+     */
+    public function rows(Request $request, string $id): Response
+    {
+        $this->store->readMeta($id);
+        $action = self::filter($request, 'action', Action::class);
+        $reason = self::filter($request, 'reason', Reason::class);
+        $page = $request->query['page'] ?? '';
+        $page = $page === '' ? '1' : $page;
+        if (preg_match('/^[1-9][0-9]{0,8}\z/', $page) !== 1) {
+            throw new HttpException(400, "page must be a whole number from 1, not \"{$page}\".");
+        }
+        $page = (int) $page;
+
+        // The rows are read one at a time, and only the page asked for is kept.
+        $first = ($page - 1) * self::PAGE_SIZE;
+        $rows = [];
+        $total = 0;
+        foreach (PreviewRows::read($this->store->path($id, PreviewStore::ROWS)) as $row) {
+            if (($action !== null && $row['action'] !== $action) || ($reason !== null && $row['reason'] !== $reason)) {
+                continue;
+            }
+            if ($total >= $first && count($rows) < self::PAGE_SIZE) {
+                $rows[] = $row;
+            }
+            $total++;
+        }
+
+        return Response::json([
+            'rows' => $rows,
+            'page' => $page,
+            'pageSize' => self::PAGE_SIZE,
+            'total' => $total,
+            'pages' => max(1, (int) ceil($total / self::PAGE_SIZE)),
+        ]);
+    }
+
+    /**
+     * @param class-string<BackedEnum> $enum the values the filter accepts
+     * @throws HttpException 400 if the value isn't one of them
+     */
+    private static function filter(Request $request, string $name, string $enum): ?string
+    {
+        $value = $request->query[$name] ?? '';
+        if ($value === '') {
+            return null;
+        }
+        if ($enum::tryFrom($value) === null) {
+            throw new HttpException(400, "Unknown {$name} \"{$value}\".");
+        }
+
+        return $value;
     }
 }

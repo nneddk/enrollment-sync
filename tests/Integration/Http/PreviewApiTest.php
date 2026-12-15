@@ -12,6 +12,7 @@ use EnrolmentSync\Http\PreviewStore;
 use EnrolmentSync\Http\Request;
 use EnrolmentSync\Http\Response;
 use EnrolmentSync\Http\UploadedFile;
+use EnrolmentSync\Import\Applier;
 use EnrolmentSync\Import\DiffPlanner;
 use EnrolmentSync\Import\PlannedRow;
 use EnrolmentSync\Import\PlanSink;
@@ -161,6 +162,117 @@ final class PreviewApiTest extends TestCase
 
         self::assertSame(422, $response->status);
         self::assertSame('{"error":"The file has no header row: empty.csv"}', $response->body);
+    }
+
+    public function testListsTheFirstPageOfRows(): void
+    {
+        $id = $this->json($this->upload(self::SAMPLE))['id'];
+
+        $page = $this->json($this->get("/api/previews/{$id}/rows"));
+
+        self::assertSame(range(1, 36), array_column($page['rows'], 'line'));
+        self::assertSame(['page' => 1, 'pageSize' => 50, 'total' => 36, 'pages' => 1], array_slice($page, 1));
+        self::assertSame(
+            ['line' => 1, 'action' => 'create', 'reason' => 'ok', 'problems' => [], 'changedFields' => []],
+            array_slice($page['rows'][0], 0, 5),
+        );
+    }
+
+    public function testFiltersRowsByAction(): void
+    {
+        $id = $this->json($this->upload(self::SAMPLE))['id'];
+
+        $page = $this->json($this->get("/api/previews/{$id}/rows?action=skip"));
+
+        self::assertSame([5, 10], array_column($page['rows'], 'line'));
+        self::assertSame(2, $page['total']);
+    }
+
+    public function testFiltersRowsByReason(): void
+    {
+        $id = $this->json($this->upload(self::SAMPLE))['id'];
+
+        $page = $this->json($this->get("/api/previews/{$id}/rows?action=&reason=role_conflict_in_file&page="));
+
+        self::assertSame([15, 16], array_column($page['rows'], 'line'));
+    }
+
+    public function testFiltersRowsByActionAndReason(): void
+    {
+        $id = $this->json($this->upload(self::SAMPLE))['id'];
+
+        $page = $this->json($this->get("/api/previews/{$id}/rows?action=skip&reason=role_conflict_in_file"));
+
+        self::assertSame([], $page['rows']);
+        self::assertSame(['total' => 0, 'pages' => 1], array_slice($page, 3));
+    }
+
+    public function testPagesThroughTheRows(): void
+    {
+        $rows = [];
+        for ($i = 1; $i <= 120; $i++) {
+            $rows[] = "user{$i}@example.com,Ana,Lee,CS101,student,2026-03-02,2026-11-02,active,2026-02-02";
+        }
+        $id = $this->json($this->upload($this->csv(...$rows)))['id'];
+
+        $third = $this->json($this->get("/api/previews/{$id}/rows?page=3"));
+        $fourth = $this->json($this->get("/api/previews/{$id}/rows?page=4"));
+
+        self::assertSame(range(101, 120), array_column($third['rows'], 'line'));
+        self::assertSame(['page' => 3, 'pageSize' => 50, 'total' => 120, 'pages' => 3], array_slice($third, 1));
+        self::assertSame([], $fourth['rows']);
+    }
+
+    public function testShowsTheFieldsAnUpdateChanges(): void
+    {
+        (new Applier($this->pdo))->apply(self::SAMPLE);
+        // Sample row 1, as a teacher and suspended.
+        $id = $this->json($this->upload($this->csv(
+            'User1@example.com,Linh,Nakamura,PHY210,teacher,2026-03-11T09:00:00,2026-11-11T17:00:00,suspended,'
+            . '2026-02-11T08:00:00',
+        )))['id'];
+
+        $row = $this->json($this->get("/api/previews/{$id}/rows"))['rows'][0];
+
+        self::assertSame(['update', ['role', 'status']], [$row['action'], $row['changedFields']]);
+    }
+
+    public function testRefusesAnUnknownFilter(): void
+    {
+        $id = $this->json($this->upload(self::SAMPLE))['id'];
+
+        $action = $this->get("/api/previews/{$id}/rows?action=delete");
+        $page = $this->get("/api/previews/{$id}/rows?page=0");
+
+        self::assertSame([400, '{"error":"Unknown action \\"delete\\"."}'], [$action->status, $action->body]);
+        self::assertSame(
+            [400, '{"error":"page must be a whole number from 1, not \\"0\\"."}'],
+            [$page->status, $page->body],
+        );
+    }
+
+    public function testAnUnknownPreviewIsNotFound(): void
+    {
+        $unknown = $this->get('/api/previews/' . str_repeat('a', 32) . '/rows');
+        $badId = $this->get('/api/previews/..%2F..%2Fetc/rows');
+
+        self::assertSame([404, '{"error":"Preview not found."}'], [$unknown->status, $unknown->body]);
+        self::assertSame([404, '{"error":"Preview not found."}'], [$badId->status, $badId->body]);
+    }
+
+    private function get(string $url): Response
+    {
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+        return $this->api->handle(new Request('GET', parse_url($url, PHP_URL_PATH), $query));
+    }
+
+    /**
+     * A CSV file with the brief's header and these data rows.
+     */
+    private function csv(string ...$rows): string
+    {
+        return $this->tempFile(implode("\n", [self::HEADER, ...$rows]) . "\n");
     }
 
     /**

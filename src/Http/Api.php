@@ -34,6 +34,7 @@ final class Api
         $previews = new PreviewController($store, $connect);
         $router = new Router();
         $router->add('POST', '/api/previews', $previews->create(...));
+        $router->add('GET', '/api/previews/{id}/rows', $previews->rows(...));
 
         return new self($router, $log);
     }
