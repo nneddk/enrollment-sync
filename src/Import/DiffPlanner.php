@@ -62,14 +62,25 @@ final class DiffPlanner
             static fn (ValidatedRow $row): bool => $classifier->outcome($row->line)->passed(),
         );
         $enrolments = $this->storedEnrolments($passed);
+        $users = $this->storedUsers(array_filter(
+            $passed,
+            static fn (ValidatedRow $row): bool => $classifier->outcome($row->line) === InFileOutcome::WinsName,
+        ));
 
         foreach ($batch as $row) {
             $outcome = $classifier->outcome($row->line);
-            $sink->add(
-                $outcome->passed()
-                    ? self::compare($row, $outcome, $enrolments["{$row->email}\0{$row->courseCode}"] ?? null)
-                    : self::classify($row, $outcome),
-            );
+            if (!$outcome->passed()) {
+                $sink->add(self::classify($row, $outcome));
+                continue;
+            }
+            // The batch can hold other rows with the winner's email: only the winner gets the user.
+            $winsName = $outcome === InFileOutcome::WinsName;
+            $sink->add(self::compare(
+                $row,
+                $winsName,
+                $enrolments["{$row->email}\0{$row->courseCode}"] ?? null,
+                $winsName ? ($users[$row->email] ?? null) : null,
+            ));
         }
     }
 
@@ -89,13 +100,14 @@ final class DiffPlanner
 
     /**
      * A row that passed the in-file checks, compared with the stored enrolment for its email and
-     * course (D13, D17).
+     * course (D13, D17), and with the stored user if the row wins the name (D10).
      *
+     * @param bool $winsName whether the row wins its user's name in the file (D10)
      * @param ?array<string, string> $enrolment null if there is none
+     * @param ?array<string, string> $user null if there is none, or the row doesn't win the name
      */
-    private static function compare(ValidatedRow $row, InFileOutcome $outcome, ?array $enrolment): PlannedRow
+    private static function compare(ValidatedRow $row, bool $winsName, ?array $enrolment, ?array $user): PlannedRow
     {
-        $winsName = $outcome === InFileOutcome::WinsName;
         if ($enrolment === null) {
             return new PlannedRow($row, Action::Create, Reason::Ok, winsName: $winsName);
         }
@@ -108,6 +120,16 @@ final class DiffPlanner
 
         // An equal timestamp with different data is an update (D17).
         $changed = [];
+        // Only the row that wins the name can change it, and only if it isn't older than the
+        // stored user (D10). Other rows' names are ignored.
+        if ($user !== null && $row->sourceUpdatedAt >= new DateTimeImmutable($user['source_updated_at'])) {
+            if ($row->firstName !== $user['first_name']) {
+                $changed[] = 'first_name';
+            }
+            if ($row->lastName !== $user['last_name']) {
+                $changed[] = 'last_name';
+            }
+        }
         if ($row->role !== $enrolment['role']) {
             $changed[] = 'role';
         }
@@ -131,6 +153,28 @@ final class DiffPlanner
         }
 
         return new PlannedRow($row, Action::Update, Reason::Ok, $changed, $winsName);
+    }
+
+    /**
+     * The stored users with these rows' emails, in one query.
+     *
+     * @param array<ValidatedRow> $rows
+     * @return array<string, array<string, string>> keyed by email
+     */
+    private function storedUsers(array $rows): array
+    {
+        if ($rows === []) {
+            return [];
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($rows), '?'));
+        $statement = $this->pdo->prepare(
+            "SELECT email, first_name, last_name, source_updated_at FROM users WHERE email IN ({$placeholders})",
+        );
+        $statement->execute(array_values(array_map(static fn (ValidatedRow $row): string => $row->email, $rows)));
+
+        // array_column() with null keeps whole rows, keyed by their email.
+        return array_column($statement->fetchAll(), null, 'email');
     }
 
     /**

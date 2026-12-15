@@ -140,6 +140,44 @@ final class DiffPlannerTest extends TestCase
         self::assertFalse($rows[1]->winsName);
     }
 
+    public function testCountsANameChangeOnTheRowThatWinsTheName(): void
+    {
+        $this->seed([]);
+
+        // The same timestamp as the stored user: not older, so the name counts (D10).
+        $rows = $this->plan($this->csv(['first_name' => 'Anna', 'last_name' => 'Leigh']));
+
+        self::assertSame([1 => 'update ok'], self::actions($rows));
+        self::assertSame(['first_name', 'last_name'], $rows[1]->changedFields);
+        self::assertTrue($rows[1]->winsName);
+    }
+
+    public function testIgnoresTheNameOnARowThatDoesNotWinIt(): void
+    {
+        $this->seed([]);
+        $this->seed(['course_code' => 'BIO150']);
+
+        $rows = $this->plan($this->csv(
+            ['first_name' => 'Anna'],
+            // Newer, so this row's name, the stored one, wins.
+            ['course_code' => 'BIO150', 'source_updated_at' => '2026-02-12T08:00:00'],
+        ));
+
+        self::assertSame([1 => 'unchanged ok', 2 => 'update ok'], self::actions($rows));
+        self::assertSame(['source_updated_at'], $rows[2]->changedFields);
+    }
+
+    public function testIgnoresTheNameOnARowOlderThanTheStoredUser(): void
+    {
+        // The user is stored from a newer row in another course.
+        $this->seed(['course_code' => 'BIO150', 'source_updated_at' => '2026-02-12T08:00:00']);
+        $this->seed([]);
+
+        $rows = $this->plan($this->csv(['first_name' => 'Anna']));
+
+        self::assertSame([1 => 'unchanged ok'], self::actions($rows));
+    }
+
     public function testComparesEveryBatchWithTheDatabaseAndKeepsFileOrder(): void
     {
         $this->seed(['email' => 'ana@example.com']);
