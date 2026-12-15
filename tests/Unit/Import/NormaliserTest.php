@@ -79,6 +79,28 @@ final class NormaliserTest extends TestCase
     }
 
     /**
+     * Escapes, not literal letters, so the test shows exactly which code points go in and out.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function namesInEitherUnicodeForm(): array
+    {
+        return [
+            // "a" + combining macron (U+0304) becomes "ā" (U+0101).
+            'combining macron' => ["Ta\u{0304}ne", "T\u{0101}ne"],
+            'already composed' => ["T\u{0101}ne", "T\u{0101}ne"],
+            // "e" + combining acute accent (U+0301) becomes "é" (U+00E9).
+            'combining acute accent' => ["Rene\u{0301}e", "Ren\u{00E9}e"],
+        ];
+    }
+
+    #[DataProvider('namesInEitherUnicodeForm')]
+    public function testComposesAccentsInNames(string $raw, string $expected): void
+    {
+        self::assertSame($expected, Normaliser::name($raw));
+    }
+
+    /**
      * @return array<string, array{string, string}>
      */
     public static function courseCodes(): array

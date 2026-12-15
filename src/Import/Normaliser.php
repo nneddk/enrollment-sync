@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace EnrolmentSync\Import;
 
 use InvalidArgumentException;
+use Normalizer;
 
 /**
  * Puts field values into one standard form before they are validated or compared, so that
@@ -38,7 +39,18 @@ final class Normaliser
         $name = self::replace('/(?!\s)\p{Cc}/u', '', $name);
 
         // Each run of whitespace (spaces, tabs, line breaks, non-breaking spaces) becomes one space.
-        return self::trim(self::replace('/\s+/u', ' ', $name));
+        $name = self::trim(self::replace('/\s+/u', ' ', $name));
+
+        // Unicode NFC: a letter followed by a combining accent, such as "a" plus a combining
+        // macron, becomes the single character "ā". The same name typed either way is then
+        // stored, and compared, as the same bytes.
+        $name = Normalizer::normalize($name, Normalizer::FORM_C);
+        if ($name === false) {
+            // Only invalid UTF-8 makes normalize() fail, and replace() has already rejected that.
+            throw new InvalidArgumentException('Value is not valid UTF-8');
+        }
+
+        return $name;
     }
 
     /**
