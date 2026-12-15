@@ -9,10 +9,10 @@ and `DECISIONS.md`.
 
 ### Deliverables
 - [x] Git repo initialised in `enrolment-sync/` (history must show incremental work)
-- [ ] Import core (PHP 8.4, shared by CLI / API / UI / MCP)
+- [x] Import core (PHP 8.4, shared by CLI / API / UI / MCP)
 - [x] `php bin/sync create-schema`
 - [x] `php bin/sync import --file <csv> [--dry-run] [--format=json|text]`
-- [ ] HTTP API (PHP)
+- [x] HTTP API (PHP)
 - [ ] Web UI (React + TS + Vite): upload → preview w/ filters → apply → result → rejects.csv
 - [ ] `docker compose up` starts everything (db, api, web)
 - [ ] Automated tests (PHP + UI)
@@ -100,6 +100,9 @@ _Record each time AI output was wrong and how it was caught._
 | 2026-12-15 | The text format test, written with the problem messages for sample rows 5 and 10 guessed rather than read from the file | Guessed a different bad email for row 5, and `email` instead of `last_name` as row 10's empty field | AI: checked the sample's rows before running the test | Took the values from the sample file before committing |
 | 2026-12-15 | Committed the 200,000-row generator before reading the PHP_CodeSniffer result | One line was 123 characters, over PSR-12's 120 | AI: read the warning just after the commit, which wasn't pushed yet | Wrapped the line and amended the commit before pushing |
 | 2026-12-15 | An XML comment in `phpunit.xml` containing `--group slow` | XML comments can't contain `--`, so PHPUnit couldn't read its configuration | AI: the first slow-group run stopped with `Double hyphen within comment` | Reworded the comment |
+| 2026-12-15 | The preview ID check `/^[0-9a-f]{32}$/` | In PHP regular expressions `$` also matches before a final newline, so an ID with `\n` on the end passed | AI: its own test of bad IDs failed before the commit | `\z` in place of `$` (`931d727`) |
+| 2026-12-15 | Expected values in two API tests, written from memory instead of read from the sample (row 5's course and dates; row 1's email, name and course) | They didn't match the sample, the same slip as in Session 14 | AI: the tests failed on the first run | Took the values from the sample file before committing |
+| 2026-12-15 | The rows endpoint refused an empty `page=` | Inconsistent with the empty `action=` and `reason=` it accepts, and with the URL in the plan (`?action=&reason=&page=`) | AI: its own filter test, which sends the empty values, failed before the commit | An empty page is page 1; `page=0` is still refused |
 
 ---
 
@@ -303,3 +306,33 @@ _Record each time AI output was wrong and how it was caught._
   - The group is left out of the default run because it takes 35 s or more.
 - **Status**: ticked the hard requirement on the 200,000-row file under `memory_limit=128M`.
 - **Commits**: `fb21aaf` to `cf6138d` on branch `part-10-memory-proof`, merged into the session branch.
+
+### 2026-12-15 — Session 16: Part 11, HTTP API
+- **AI** wrote all of Part 11 and its tests (52 new, 301 in total: 300 pass and 1 skips as root; PSR-12 clean):
+  - `public/index.php`: the front controller for PHP's built-in server. It builds a `Request` from PHP's globals, the only place that reads them, and sends the response.
+  - `src/Http`:
+    - `Router`: matches a method and a path, where `{id}` matches one path segment. An unknown path is a 404, and a known path with another method a 405 with an `Allow` header.
+    - `Api`: the route table, and every error as JSON, `{"error": "…"}`. An unexpected error is logged on the server; the client gets `Something went wrong on the server.`, with no stack trace or database details.
+    - `PreviewStore`: one folder per preview in `var/previews/{id}/`: `upload.csv`, `rows.jsonl` and `meta.json`, written last so a preview exists only once it is complete. IDs are 128 random bits in hex, and an ID from a client is checked against `^[0-9a-f]{32}\z` before it is used in a path.
+    - `PreviewRows`: writes the planned rows as JSON lines while the file is planned, and reads them back one at a time.
+    - `PreviewController`: the four endpoints.
+  - The diff planner's new `planReadOnly()` holds the read-only transaction that the CLI's dry run had, so previews and dry runs share it.
+  - `docker-compose.yml`: the api service runs `create-schema`, then the built-in server on port 8080 with `PHP_CLI_SERVER_WORKERS=4`.
+- **Endpoints**:
+  - `POST /api/previews`, with the file in the form field `file`: plans it read-only and answers `201` with `id`, `fileName`, `planHash`, `total`, `counts` (rows per action) and `reasons` (rows per reason), every action and reason included.
+  - `GET /api/previews/{id}/rows?action=&reason=&page=`: `rows`, `page`, `pageSize` (50), `total` (rows matching the filters) and `pages`. An empty filter matches every row; an unknown action or reason, or a page that isn't a whole number from 1, is a `400`. Each row has `line`, `action`, `reason`, `problems` (every validation problem, D7), `changedFields` (D18) and the normalised values, with dates in UTC (null if they couldn't be read).
+  - `POST /api/previews/{id}/apply`, with `{"planHash": "…"}`: applies the stored file and answers with `counts` and `planHash`. If the plan has changed since the preview, it's a `409` with the Applier's message telling the user to preview again (D20).
+  - `GET /api/previews/{id}/rejects.csv`: every skip and conflict row (D19).
+  - Other status codes: `404` for an unknown or malformed ID, `413` for a file over the upload limit, `422` for a file the reader can't use. The 422 message names the uploaded file, not the path it was stored at.
+- **Tests**:
+  - The router, the error handling and the store's ID check (eight kinds of bad ID) are tested on their own.
+  - Every endpoint is tested through `Api` against `sync_test`, with storage in a temporary folder.
+  - One test starts `php -S` with `public/index.php` and uploads, filters, downloads rejects and applies over real HTTP.
+- **Checked by hand on the compose service**: a 200,000-row file previews in 13 s (64 MB of rows on disk), and any page or filter of it answers in about 0.35 s. Its apply took 18 s, and pages requested during it still answered in 0.33 s, which is what the workers are for. A second apply of the same preview gives `409`, since its rows are now unchanged.
+- **Choices not spelled out in the plan**:
+  - rejects.csv puts `line`, `reason` and `problems` first, then the record's fields as uploaded under the file's own header. A record with too many or too few fields can't push the three new columns out of place, and the file can be corrected and imported again: the importer matches columns by name and ignores the extra ones (D14, D15). `problems` joins every validation problem with `; `; it's empty for duplicate, stale and conflict rows, whose reason says it all. The file starts with a UTF-8 byte-order mark, so spreadsheet programs read accents correctly, and uses CRLF line endings.
+  - Previews are kept until deleted by hand: nothing removes old ones.
+  - The built-in server's default time limit is 30 seconds, unlike the CLI's none, so compose sets `max_execution_time=0`. It also sets `display_errors=0` and `log_errors=1`, so PHP's own errors go to the server log, never into a response. `init: true` lets the server stop at once: as process 1 it ignored the stop signal, and every stop waited 10 seconds.
+  - Some browsers send the whole path of an uploaded file, so only its base name is kept.
+- **Status**: ticked the HTTP API deliverable, and the import core, now shared by the CLI and the API (the UI goes through the API; the optional MCP server was skipped).
+- **Commits**: `d2a0c2b` to `c512ce0` on branch `part-11-http-api`, merged into the session branch.
