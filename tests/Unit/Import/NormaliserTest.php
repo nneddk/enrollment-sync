@@ -103,6 +103,40 @@ final class NormaliserTest extends TestCase
     /**
      * @return array<string, array{string, string}>
      */
+    public static function namesByCase(): array
+    {
+        return [
+            'all capitals' => ['JANE', 'Jane'],
+            'all lower case' => ['jane', 'Jane'],
+            'mixed case kept' => ['McDonald', 'McDonald'],
+            'unusual mixed case kept' => ['jANE', 'jANE'],
+            // Known limit: there is no way to tell this was meant to be McDonald.
+            'all lower case mcdonald' => ['mcdonald', 'Mcdonald'],
+            // What PHP's title case produces: a letter after an apostrophe stays lower case.
+            "all lower case o'brien" => ["o'brien", "O'brien"],
+            "all capitals O'BRIEN" => ["O'BRIEN", "O'brien"],
+            "mixed case O'Brien kept" => ["O'Brien", "O'Brien"],
+            // A hyphen starts a new word.
+            'hyphenated' => ['MARY-JANE', 'Mary-Jane'],
+            'several words' => ['de la cruz', 'De La Cruz'],
+            'collapsed whitespace, then title-cased' => ['MARY  ANN', 'Mary Ann'],
+            'macrons kept' => ["T\u{0100}NE", "T\u{0101}ne"],
+            'macron on the first letter' => ["\u{0101}perahama", "\u{0100}perahama"],
+            'macrons in mixed case kept' => ["T\u{0101}ne", "T\u{0101}ne"],
+            // Title-casing leaves "E" + combining acute; NFC afterwards composes it into "É".
+            'all capitals with a combining accent' => ["E\u{0301}MILE", "\u{00C9}mile"],
+        ];
+    }
+
+    #[DataProvider('namesByCase')]
+    public function testTitleCasesNamesOnlyInAllCapitalsOrAllLowerCase(string $raw, string $expected): void
+    {
+        self::assertSame($expected, Normaliser::name($raw));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
     public static function courseCodes(): array
     {
         return [

@@ -41,6 +41,14 @@ final class Normaliser
         // Each run of whitespace (spaces, tabs, line breaks, non-breaking spaces) becomes one space.
         $name = self::trim(self::replace('/\s+/u', ' ', $name));
 
+        // A name in all capitals or all lower case is title-cased: "JANE" and "jane" become
+        // "Jane". Mixed case, such as "McDonald", is kept as given, since it is probably
+        // deliberate. Known limits of PHP's title case: "mcdonald" becomes "Mcdonald", and
+        // "o'brien" becomes "O'brien", because a letter after an apostrophe stays lower case.
+        if ($name === mb_strtoupper($name, 'UTF-8') || $name === mb_strtolower($name, 'UTF-8')) {
+            $name = mb_convert_case($name, MB_CASE_TITLE, 'UTF-8');
+        }
+
         // Unicode NFC: a letter followed by a combining accent, such as "a" plus a combining
         // macron, becomes the single character "ā". The same name typed either way is then
         // stored, and compared, as the same bytes.
