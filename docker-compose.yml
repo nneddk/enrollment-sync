@@ -24,6 +24,8 @@ services:
       - ./:/app
     environment:
       DB_HOST: db
+      # The port Postgres listens on inside the compose network, not the host mapping above.
+      DB_PORT: "5432"
       DB_USER: ${DB_USER:-sync}
       DB_PASSWORD: ${DB_PASSWORD:-sync}
       DB_NAME: ${DB_NAME:-sync}
