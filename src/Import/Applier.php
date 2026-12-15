@@ -44,6 +44,12 @@ final class Applier
             // the lock (D21). It then plans against the data the first one wrote.
             $this->pdo->prepare('SELECT pg_advisory_xact_lock(?)')->execute([self::LOCK_KEY]);
 
+            // Each enrolment insert runs a foreign-key check on users. PostgreSQL caches that
+            // check's plan, and if the statistics say users is small, the cached plan scans the
+            // whole table, which this import keeps growing: a 200,000-row import took over eight
+            // minutes instead of seconds. Planning each check for the table as it is avoids that.
+            $this->pdo->exec('SET LOCAL plan_cache_mode = force_custom_plan');
+
             $writer = new EnrolmentWriter($this->pdo, $this->batchSize, $output);
             $planHash = (new DiffPlanner($this->pdo, $this->batchSize))->plan($path, $writer);
             $writer->flush();
