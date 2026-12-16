@@ -66,8 +66,7 @@ final readonly class CsvReader
         $line = fgets($handle);
         fclose($handle);
 
-        // fgets() returns false for an empty file. Neither the byte-order mark nor the
-        // line ending is part of the header (D15).
+        // Neither the byte-order mark nor the line ending is part of the header (D15).
         $line = $line === false ? '' : $line;
         if (str_starts_with($line, self::BOM)) {
             $line = substr($line, strlen(self::BOM));
@@ -106,7 +105,6 @@ final readonly class CsvReader
                 yield $this->toRecord($line, self::toUtf8($fields));
             }
         } finally {
-            // Runs even if the caller stops iterating early.
             fclose($handle);
         }
     }
@@ -219,9 +217,11 @@ final readonly class CsvReader
             $values[$column] = $fields[$position] ?? '';
         }
 
-        // The validator reports a wrong field count as missing_field (D16).
+        // A record may stop before trailing columns that aren't required, such as an empty notes
+        // column that some exports leave out. One that stops before a required column, or has
+        // more fields than the header, is flagged; the validator reports it as missing_field (D16).
         $problem = null;
-        if (count($fields) !== count($this->columns)) {
+        if (count($fields) > count($this->columns) || count($fields) <= max($this->positions)) {
             $problem = sprintf('Expected %d fields, found %d', count($this->columns), count($fields));
         }
 

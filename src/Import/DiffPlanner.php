@@ -23,10 +23,13 @@ final class DiffPlanner
 {
     /**
      * @param int $batchSize how many rows are compared with the database at once (D13)
+     * @param bool $tablesExist false to compare the file with an empty database, for a dry run
+     *                          before create-schema (D22)
      */
     public function __construct(
         private readonly PDO $pdo,
         private readonly int $batchSize = 1000,
+        private readonly bool $tablesExist = true,
     ) {
     }
 
@@ -143,7 +146,6 @@ final class DiffPlanner
             return new PlannedRow($row, Action::Create, Reason::Ok, winsName: $winsName);
         }
 
-        // DateTimeImmutable objects compare as moments in time, so < and != work on them.
         $storedUpdatedAt = new DateTimeImmutable($enrolment['source_updated_at']);
         if ($row->sourceUpdatedAt < $storedUpdatedAt) {
             return new PlannedRow($row, Action::Skip, Reason::StaleSource);
@@ -194,7 +196,7 @@ final class DiffPlanner
      */
     private function storedUsers(array $rows): array
     {
-        if ($rows === []) {
+        if ($rows === [] || !$this->tablesExist) {
             return [];
         }
 
@@ -204,7 +206,6 @@ final class DiffPlanner
         );
         $statement->execute(array_values(array_map(static fn (ValidatedRow $row): string => $row->email, $rows)));
 
-        // array_column() with null keeps whole rows, keyed by their email.
         return array_column($statement->fetchAll(), null, 'email');
     }
 
@@ -216,17 +217,20 @@ final class DiffPlanner
      */
     private function storedEnrolments(array $rows): array
     {
-        if ($rows === []) {
+        if ($rows === [] || !$this->tablesExist) {
             return [];
         }
 
         // One "(?, ?)" per row: a batch of 1,000 rows uses 2,000 of PostgreSQL's 65,535 parameters.
+        // The pairs are joined as a table. A "(email, course_code) IN (...)" list would be one OR
+        // term per pair, tested on every stored row whenever the statistics make the tables look
+        // small, as they do when they're analysed while an import is still writing.
         $pairs = implode(', ', array_fill(0, count($rows), '(?, ?)'));
         $statement = $this->pdo->prepare(
             "SELECT u.email, e.course_code, e.role, e.starts_at, e.ends_at, e.status, e.source_updated_at
-             FROM enrolments e
-             JOIN users u ON u.id = e.user_id
-             WHERE (u.email, e.course_code) IN ({$pairs})",
+             FROM (VALUES {$pairs}) AS v (email, course_code)
+             JOIN users u ON u.email = v.email
+             JOIN enrolments e ON e.user_id = u.id AND e.course_code = v.course_code",
         );
         $parameters = [];
         foreach ($rows as $row) {

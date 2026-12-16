@@ -41,7 +41,7 @@ final class Validator
             $dates[$column] = $fields[$column] === '' ? null : AucklandTime::toUtc($fields[$column]);
         }
 
-        // The ... spread joins the lists, keeping the brief's order (D7).
+        // In the brief's order (D7).
         $problems = [
             ...self::checkEmail($fields['email']),
             ...self::checkRequiredFields($record, $fields),
@@ -98,7 +98,6 @@ final class Validator
                 $problems[] = new Problem(Reason::MissingField, "{$column} is empty");
             }
         }
-        // in_array() with true compares with ===, so no type juggling.
         if ($fields['role'] !== '' && !in_array($fields['role'], self::ROLES, true)) {
             $problems[] = self::notOneOf('role', $fields['role'], self::ROLES);
         }

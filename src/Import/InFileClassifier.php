@@ -156,7 +156,7 @@ final class InFileClassifier
     private function record(int $line, InFileOutcome $outcome): void
     {
         // Lines count from 1 and a blank line yields no row, so the string is padded up to the
-        // line first. .= appends to the string in place.
+        // line first.
         $this->outcomes .= str_repeat(self::NO_ROW, $line - strlen($this->outcomes)) . $outcome->value;
     }
 

@@ -83,7 +83,10 @@ final class Application
         // Problems with the file are reported before the database is touched.
         CsvReader::open($options->file);
         $pdo = ConnectionFactory::create(DbConfig::fromEnvironment($this->env));
-        if (!Schema::exists($pdo)) {
+        // Without the tables nothing is stored yet. A dry run may not create them, so it compares
+        // the file with an empty database; an import needs them (D22).
+        $tablesExist = Schema::exists($pdo);
+        if (!$tablesExist && !$options->dryRun) {
             throw new RuntimeException("The database tables don't exist yet. Run: php bin/sync create-schema");
         }
         $output = match ($options->format) {
@@ -92,7 +95,7 @@ final class Application
         };
 
         if ($options->dryRun) {
-            (new DiffPlanner($pdo))->planReadOnly($options->file, $output);
+            (new DiffPlanner($pdo, tablesExist: $tablesExist))->planReadOnly($options->file, $output);
         } else {
             (new Applier($pdo))->apply($options->file, output: $output);
         }

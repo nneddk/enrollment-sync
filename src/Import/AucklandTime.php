@@ -17,7 +17,6 @@ final class AucklandTime
     /**
      * YYYY-MM-DD, optionally followed by T or a space and HH:MM, HH:MM:SS or HH:MM:SS.fraction.
      * Nothing may come after it, so a value with an offset or Z doesn't match (D8).
-     * Without the u flag, \d matches only the ASCII digits 0-9.
      */
     private const PATTERN = '/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?)?$/';
 
@@ -66,7 +65,6 @@ final class AucklandTime
      */
     private static function wallClock(string $value): ?string
     {
-        // PREG_UNMATCHED_AS_NULL: a part that was left out, such as the seconds, is null.
         if (preg_match(self::PATTERN, trim($value), $parts, PREG_UNMATCHED_AS_NULL) !== 1) {
             return null;
         }
@@ -78,7 +76,6 @@ final class AucklandTime
         // are dropped.
         $microsecond = substr(str_pad($parts[7] ?? '', 6, '0'), 0, 6);
 
-        // checkdate() rejects dates that aren't in the calendar, such as February 30.
         if (
             !checkdate((int) $month, (int) $day, (int) $year)
             || (int) $hour > 23

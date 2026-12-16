@@ -37,7 +37,6 @@ final class EnrolmentWriter implements PlanSink
     public function add(PlannedRow $row): void
     {
         $this->counts[$row->action->value]++;
-        // ?-> calls add() only if there is an output.
         $this->output?->add($row);
         if ($row->action !== Action::Create && $row->action !== Action::Update) {
             return;

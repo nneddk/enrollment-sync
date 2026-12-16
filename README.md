@@ -44,17 +44,15 @@ Rules that hold for every import:
 You need Docker with Docker Compose. Everything else runs in containers: PHP 8.4,
 PostgreSQL 16 and Node 22.
 
-After cloning, install the PHP dependencies into `vendor/`, which isn't in git:
-
-```bash
-docker compose run --rm api composer install
-```
-
-Then start everything:
+Start everything:
 
 ```bash
 docker compose up
 ```
+
+The first start installs the PHP dependencies into `vendor/`, which isn't in git, from
+`composer.lock`. After a change to `composer.lock`, run
+`docker compose run --rm api composer install`.
 
 | Service | Address | What it runs |
 |---|---|---|
@@ -99,7 +97,9 @@ docker compose run --rm api php bin/sync import --file sample/enrolments_sample.
 | `--format=json` | The default: `{"rows":[{"line":1,"action":"create","reason":"ok"}, …]}`, with nothing else on stdout. |
 | `--format=text` | A line for each skip, conflict and update, then the count of each action. |
 
-`create-schema` creates the tables if they don't exist, so it's safe to run again.
+`create-schema` creates the tables if they don't exist, so it's safe to run again. A dry run
+works before it too: without the tables, the file is compared with an empty database. An import
+without `--dry-run` needs the tables.
 
 A text dry run of the sample file against an empty database:
 
@@ -152,10 +152,10 @@ docker compose run --rm api vendor/bin/phpunit
 ```
 
 One test checks a file without read permission. It's skipped when the tests run as root, as
-they do above. To run it, run its file as another user:
+they do above. To run it, run the suite as another user:
 
 ```bash
-docker compose run --rm --user www-data api vendor/bin/phpunit --cache-directory /tmp/phpunit tests/Unit/Csv/CsvReaderTest.php
+docker compose run --rm --user www-data api vendor/bin/phpunit --cache-directory /tmp/phpunit
 ```
 
 The memory tests generate a messy 200,000-row file and import it under `memory_limit=128M`, as
@@ -193,6 +193,7 @@ docker compose run --rm web npm run build
 | `DB_USER` | CLI and API | `${DB_USER:-sync}` |
 | `DB_PASSWORD` | CLI and API | `${DB_PASSWORD:-sync}` |
 | `PHP_CLI_SERVER_WORKERS` | PHP's built-in server | `4`: other requests are answered while an import runs |
+| `PREVIEW_DIR` | API | Not set: previews go in `var/previews` in the repository |
 | `API_PROXY_TARGET` | Vite's dev server, which forwards `/api` there | `http://api:8080`; `http://localhost:8080` when Vite runs outside Docker |
 
 - The code has no database defaults: all five `DB_*` variables must be set, and the error
@@ -209,8 +210,8 @@ change (`docker compose build api`):
 - `memory_limit = 128M`
 - `upload_max_filesize = 64M` and `post_max_size = 65M`: the largest file the API accepts.
 
-Previews are stored as files in `var/previews/{id}/`: the upload, its planned rows and a
-summary. Nothing removes old previews; delete their folders by hand.
+Previews are stored as files in `var/previews/{id}/`, or `$PREVIEW_DIR/{id}/`: the upload,
+its planned rows and a summary. Nothing removes old previews; delete their folders by hand.
 
 ## How it works
 

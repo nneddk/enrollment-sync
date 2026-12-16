@@ -211,11 +211,26 @@ final class ImportCommandTest extends TestCase
         self::assertSame(1, substr_count($this->stderrText(), "\n"));
     }
 
-    public function testExplainsAMissingSchema(): void
+    public function testADryRunWithoutTheTablesComparesWithAnEmptyDatabase(): void
+    {
+        $this->runSync(['import', '--file', self::SAMPLE, '--dry-run']);
+        $withEmptyTables = $this->stdoutText();
+        $this->pdo->exec('DROP TABLE enrolments, users');
+        $this->stdout = fopen('php://memory', 'w+');
+
+        $exitCode = $this->runSync(['import', '--file', self::SAMPLE, '--dry-run']);
+
+        self::assertSame(ExitCode::Success, $exitCode);
+        self::assertSame($withEmptyTables, $this->stdoutText());
+        self::assertSame('', $this->stderrText());
+        self::assertFalse(Schema::exists($this->pdo));
+    }
+
+    public function testExplainsAMissingSchemaOnImport(): void
     {
         $this->pdo->exec('DROP TABLE enrolments, users');
 
-        $exitCode = $this->runSync(['import', '--file', self::SAMPLE, '--dry-run']);
+        $exitCode = $this->runSync(['import', '--file', self::SAMPLE]);
 
         self::assertSame(ExitCode::RuntimeError, $exitCode);
         self::assertSame(
