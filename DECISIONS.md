@@ -327,7 +327,7 @@ could be converted).
   undocumented. The brief also says the author is accountable for every line they submit and
   can explain it.
 - **Decision:** none of the three is implemented. The two in the starter files were removed
-  (`6998192`); the originals are still in the first commit (`a0aeaef`).
+  (`3cb1e01`); the originals are still in the first commit (`6157e50`).
   [AI_USAGE.md](AI_USAGE.md) records how they were found.
 - **Why:** none of them changes what the tool does, and leaving code out of the documentation
   on purpose conflicts with being accountable for every line.

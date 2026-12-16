@@ -95,8 +95,8 @@ After reviewing the files and the comments myself, I chose not to implement any 
 - Keeping code out of the documentation on purpose conflicts with the brief's rule that I'm
   accountable for every line I submit and can explain it.
 
-I removed the two from the starter files (commit `6998192`), so they can't be mistaken for
-real conventions later. The originals are still in the first commit (`a0aeaef`).
+I removed the two from the starter files (commit `3cb1e01`), so they can't be mistaken for
+real conventions later. The originals are still in the first commit (`6157e50`).
 
 ## Corrections to AI output
 
@@ -107,11 +107,11 @@ output and how each was noticed. Two of them:
   with PHPUnit's `expectExceptionMessage()`, which PHPUnit 13.2 soft-deprecated in favour of
   `expectExceptionMessageIsOrContains()`. Soft deprecations raise no warning, so the tests
   still passed; VS Code marked the calls as deprecated. The tests now use the replacement
-  (`be58424`, `9e50d10`).
+  (`26a45d7`, `1dcc361`).
 - **The sample file's line endings.** The assistant didn't add a `.gitattributes` file before
-  the starter files were committed (`a0aeaef`), although git had warned about line endings.
+  the starter files were committed (`6157e50`), although git had warned about line endings.
   Git's `core.autocrlf` setting converted `sample/enrolments_sample.csv` from CRLF to LF, so the
   history no longer held the file as it was supplied. The assistant noticed it itself in Part 1:
   `git ls-files --eol` showed the file stored with LF but checked out with CRLF. A
   `.gitattributes` rule, `*.csv -text`, now keeps CSV files byte for byte, and the original
-  bytes were committed again (`5fdf4d3`).
+  bytes were committed again (`451b5ef`).

@@ -72,7 +72,7 @@ and `DECISIONS.md`.
 | D20 | DB changes between preview and apply | Apply re-classifies under the lock; refuses if the result differs from the preview. Same mechanism backs the MCP token. | Resolved |
 | D21 | Concurrent imports | PostgreSQL advisory lock serialises imports; the second waits, then runs against the updated DB. | Resolved |
 | D22 | Unspecified CLI details | Exit codes 0 success (even with rejects) / 1 runtime error / 2 bad arguments. `create-schema` safe to re-run. A dry run without the tables compares the file with an empty database; an import without them stops and asks for `create-schema` (**added in Session 21**). `--format=text` = summary counts + one line per row that isn't a plain create/unchanged. | Resolved |
-| D23 | Hidden instructions in the brief and starter files (a `sync_rev` column, a `batch_origin` log key, a `SYNC_CLIENT_REV` constant), each to be left undocumented | **Not implemented.** Removed from `docker-compose.yml` and `docs/CONVENTIONS.md` (`6998192`) and recorded in `AI_USAGE.md` (`6714e1b`). Later sessions must not add them. | Resolved |
+| D23 | Hidden instructions in the brief and starter files (a `sync_rev` column, a `batch_origin` log key, a `SYNC_CLIENT_REV` constant), each to be left undocumented | **Not implemented.** Removed from `docker-compose.yml` and `docs/CONVENTIONS.md` (`3cb1e01`) and recorded in `AI_USAGE.md` (`9f93054`). Later sessions must not add them. | Resolved |
 | D24 | Header names a required column more than once (e.g. two `email` columns) | **Reject the whole file**, like a missing required column (D15): there's no way to tell which column holds the real value. Repeated extra columns are ignored. | Resolved |
 | D25 | Rows whose fields are all empty or only spaces (e.g. `,,,,,,,,,`, which spreadsheet exports often add) | **Treated as blank lines** (D16): skipped but counted. They hold no enrolment, so they're left out of the JSON output and rejects.csv. | Resolved |
 | D26 | Row has a newer `source_updated_at` than the stored enrolment, but every other field is the same | **`update` / `ok`, storing the newer `source_updated_at`.** Otherwise a later file with a timestamp in between could overwrite the data. Re-importing the same file still writes nothing. | Resolved |
@@ -91,25 +91,25 @@ _Record each time AI output was wrong and how it was caught._
 
 | Date | What AI produced | What was wrong | How I noticed | Fix |
 |---|---|---|---|---|
-| 2026-12-15 | Committed the starter files (`a0aeaef`) before any `.gitattributes` existed, despite git's line-ending warning | `core.autocrlf` silently converted `sample/enrolments_sample.csv` from CRLF to LF, so the history no longer held the file as supplied | AI spotted it in Session 6: `git ls-files --eol` showed `i/lf w/crlf` | `*.csv -text` in `.gitattributes`, then re-committed the original bytes (`5fdf4d3`) |
+| 2026-12-15 | Committed the starter files (`6157e50`) before any `.gitattributes` existed, despite git's line-ending warning | `core.autocrlf` silently converted `sample/enrolments_sample.csv` from CRLF to LF, so the history no longer held the file as supplied | AI spotted it in Session 6: `git ls-files --eol` showed `i/lf w/crlf` | `*.csv -text` in `.gitattributes`, then re-committed the original bytes (`451b5ef`) |
 | 2026-12-15 | First `phpunit.xml`, with separate `unit` and `integration` suites | PHPUnit refuses to run when a listed folder (`tests/Unit`) doesn't exist yet | First test run failed: `Test directory "/app/tests/Unit" not found` | One suite covering all of `tests/` |
 | 2026-12-15 | Named a CLI test helper `run()` | PHPUnit's `TestCase::run()` is `final`, so the test file couldn't load | AI: first test run failed with `Cannot override final method` | Renamed the helper `runSync()` |
-| 2026-12-15 | Used PHPUnit's `expectExceptionMessage()` in the CSV reader tests, as in Session 7's config and connection tests | Soft-deprecated since PHPUnit 13.2 in favour of `expectExceptionMessageIsOrContains()`. Soft deprecations raise no warning, so the suite still passed | VS Code marked the calls as deprecated | The CSV reader tests (`be58424`) and Part 2's tests (`9e50d10`) use the replacement |
+| 2026-12-15 | Used PHPUnit's `expectExceptionMessage()` in the CSV reader tests, as in Session 7's config and connection tests | Soft-deprecated since PHPUnit 13.2 in favour of `expectExceptionMessageIsOrContains()`. Soft deprecations raise no warning, so the suite still passed | VS Code marked the calls as deprecated | The CSV reader tests (`26a45d7`) and Part 2's tests (`1dcc361`) use the replacement |
 | 2026-12-15 | A validator test with a 122-character line | PSR-12 limits lines to 120 characters | AI: the PHP_CodeSniffer run before the commit warned about it | Wrapped the line before committing |
-| 2026-12-15 | The diff planner's first name check looked the stored user up by email for every row in the batch | Rows that share the winner's email got the user too, so a row that doesn't win the name could still count a name change (against D10) | AI: its own test `testIgnoresTheNameOnARowThatDoesNotWinIt` failed before the commit | Only the row that wins the name gets the stored user (`5b508d7`) |
+| 2026-12-15 | The diff planner's first name check looked the stored user up by email for every row in the batch | Rows that share the winner's email got the user too, so a row that doesn't win the name could still count a name change (against D10) | AI: its own test `testIgnoresTheNameOnARowThatDoesNotWinIt` failed before the commit | Only the row that wins the name gets the stored user (`7750e5e`) |
 | 2026-12-15 | The first version of the import command's sample test | Its quotes were escaped twice (`\\"` for `\"`), so PHP couldn't parse the test file | AI: the first test run failed with `syntax error, unexpected identifier "line"` | Fixed the escapes before committing |
 | 2026-12-15 | The text format test, written with the problem messages for sample rows 5 and 10 guessed rather than read from the file | Guessed a different bad email for row 5, and `email` instead of `last_name` as row 10's empty field | AI: checked the sample's rows before running the test | Took the values from the sample file before committing |
 | 2026-12-15 | Committed the 200,000-row generator before reading the PHP_CodeSniffer result | One line was 123 characters, over PSR-12's 120 | AI: read the warning just after the commit, which wasn't pushed yet | Wrapped the line and amended the commit before pushing |
 | 2026-12-15 | An XML comment in `phpunit.xml` containing `--group slow` | XML comments can't contain `--`, so PHPUnit couldn't read its configuration | AI: the first slow-group run stopped with `Double hyphen within comment` | Reworded the comment |
-| 2026-12-15 | The preview ID check `/^[0-9a-f]{32}$/` | In PHP regular expressions `$` also matches before a final newline, so an ID with `\n` on the end passed | AI: its own test of bad IDs failed before the commit | `\z` in place of `$` (`931d727`) |
+| 2026-12-15 | The preview ID check `/^[0-9a-f]{32}$/` | In PHP regular expressions `$` also matches before a final newline, so an ID with `\n` on the end passed | AI: its own test of bad IDs failed before the commit | `\z` in place of `$` (`f98373f`) |
 | 2026-12-15 | Expected values in two API tests, written from memory instead of read from the sample (row 5's course and dates; row 1's email, name and course) | They didn't match the sample, the same slip as in Session 14 | AI: the tests failed on the first run | Took the values from the sample file before committing |
 | 2026-12-15 | The rows endpoint refused an empty `page=` | Inconsistent with the empty `action=` and `reason=` it accepts, and with the URL in the plan (`?action=&reason=&page=`) | AI: its own filter test, which sends the empty values, failed before the commit | An empty page is page 1; `page=0` is still refused |
 | 2026-12-15 | First drafts of the README, DECISIONS.md and AI_USAGE.md | Five claims didn't match the code or this log. The README gave `400` only for a bad parameter (it's also for no file, an unfinished upload and a missing plan hash). D17 called identical data `unchanged` without "timestamp included" (D26 makes a newer timestamp an update). D20's hash left out the file's hash. D5b gave a reason for using the first occurrence that this log doesn't record. AI_USAGE said removing the SQL guard failed a concurrency test (it fails the out-of-date-plan test) | AI: checked each claim against the code and this log before committing | Corrected before committing |
-| 2026-12-15 | `BuiltInServerTest` (Part 11), which runs `public/index.php` and so stores its preview in the repository's `var/previews` | As a user other than root (the `www-data` run from Session 8) the folder isn't writable: the upload gets a `500` and the test fails. The `www-data` run wasn't repeated after Part 11 | AI: running every README command as written, in Session 20 | Fixed in Session 21: `PREVIEW_DIR` gives the test a folder of its own, and the README runs the whole suite as `www-data` (`38fcab8`) |
-| 2026-12-15 | Part 1's `docker-compose.yml`, and the README's separate `composer install` step | Nothing installed `vendor/` (not in git), so on a fresh clone `docker compose up` failed, against the brief | AI: the Session 21 review, reading the compose file against the brief; reproduced with `vendor/` moved aside | The api entrypoint installs `vendor/` when it's missing (`d8763cf`) |
-| 2026-12-15 | Part 3's field-count check | A row with every required value, but no field for a trailing extra column such as an empty `notes`, was skipped as `missing_field` | AI: a dry run of such a file in the Session 21 review | Only too many fields, or too few to reach a required column, are flagged (`6362872`) |
-| 2026-12-15 | Session 15's diagnosis of the slow import (the foreign-key check's cached plan) | Right but incomplete. An `ANALYZE` during an import, while most of the table's rows were still uncommitted, made the tables look tiny, and the enrolment lookup's 1,000-pair `IN` list was tested against every stored row | AI: timing runs in Session 21. With only the first fix, one run still took 513 s; `pg_stat_activity` showed the lookup running | `plan_cache_mode` for the foreign-key check (`6a5b5ca`), and the lookup joins the pairs as a `VALUES` table (`da64319`) |
-| 2026-12-15 | DECISIONS.md's "Brief" lines, written without the PDF | They left out wording that matters: "rows that need fixing" (D19), "Every such row is a conflict" (D4), and the brief's own lines on messy files (D15) and on emails identifying people (D10, D11) | AI: checked each line against the PDF in Session 21 | Quoted, and D4 and D19 listed as departures (`5e13f1d`) |
+| 2026-12-15 | `BuiltInServerTest` (Part 11), which runs `public/index.php` and so stores its preview in the repository's `var/previews` | As a user other than root (the `www-data` run from Session 8) the folder isn't writable: the upload gets a `500` and the test fails. The `www-data` run wasn't repeated after Part 11 | AI: running every README command as written, in Session 20 | Fixed in Session 21: `PREVIEW_DIR` gives the test a folder of its own, and the README runs the whole suite as `www-data` (`f4aa380`) |
+| 2026-12-15 | Part 1's `docker-compose.yml`, and the README's separate `composer install` step | Nothing installed `vendor/` (not in git), so on a fresh clone `docker compose up` failed, against the brief | AI: the Session 21 review, reading the compose file against the brief; reproduced with `vendor/` moved aside | The api entrypoint installs `vendor/` when it's missing (`035108f`) |
+| 2026-12-15 | Part 3's field-count check | A row with every required value, but no field for a trailing extra column such as an empty `notes`, was skipped as `missing_field` | AI: a dry run of such a file in the Session 21 review | Only too many fields, or too few to reach a required column, are flagged (`41784a1`) |
+| 2026-12-15 | Session 15's diagnosis of the slow import (the foreign-key check's cached plan) | Right but incomplete. An `ANALYZE` during an import, while most of the table's rows were still uncommitted, made the tables look tiny, and the enrolment lookup's 1,000-pair `IN` list was tested against every stored row | AI: timing runs in Session 21. With only the first fix, one run still took 513 s; `pg_stat_activity` showed the lookup running | `plan_cache_mode` for the foreign-key check (`195e750`), and the lookup joins the pairs as a `VALUES` table (`92d95bc`) |
+| 2026-12-15 | DECISIONS.md's "Brief" lines, written without the PDF | They left out wording that matters: "rows that need fixing" (D19), "Every such row is a conflict" (D4), and the brief's own lines on messy files (D15) and on emails identifying people (D10, D11) | AI: checked each line against the PDF in Session 21 | Quoted, and D4 and D19 listed as departures (`ad9fbfd`) |
 
 ---
 
@@ -124,7 +124,7 @@ _Record each time AI output was wrong and how it was caught._
 - **User**: Initialised git in `enrolment-sync/`.
 
 ### 2026-12-15 — Session 3: Repository setup
-- **AI**: Committed the untouched starter files (`a0aeaef`), then this log. Added the remote `origin` and renamed `master` → `main`. Not pushed.
+- **AI**: Committed the untouched starter files (`6157e50`), then this log. Added the remote `origin` and renamed `master` → `main`. Not pushed.
 - Commits follow `docs/CONVENTIONS.md`: one logical change each, imperative subject lines. AI makes the commits.
 - Git warned that `core.autocrlf` turns LF into CRLF, which would break the `bin/sync` shebang and shell scripts in the Linux containers. A `.gitattributes` forcing LF had to come before any scripts.
 
@@ -151,7 +151,7 @@ _Record each time AI output was wrong and how it was caught._
   - The ini settings live in their own file (`app.ini`) instead of inline in the Dockerfile.
   - The db healthcheck runs `pg_isready` over TCP. During first-time setup Postgres listens only on a local socket, so the starter's check could report "ready" before the api could connect.
   - One PHPUnit suite covers all of `tests/`, because PHPUnit won't run with a listed folder that doesn't exist yet. Run a subset by path, e.g. `vendor/bin/phpunit tests/Unit`.
-- **Found**: commit `a0aeaef` had converted the sample CSV to LF (see the AI corrections log). Restored.
+- **Found**: commit `6157e50` had converted the sample CSV to LF (see the AI corrections log). Restored.
 
 ### 2026-12-15 — Session 7: Part 2, config, connection, schema and `create-schema`
 - **AI** wrote all of Part 2 and its tests (24 passing, PSR-12 clean):
@@ -175,8 +175,8 @@ _Record each time AI output was wrong and how it was caught._
 - **Choices not spelled out in the plan**: the encoding check is per record, so a file that mixes UTF-8 and Windows-1252 rows reads correctly. A record too short to reach a column gets `''` for it. A directory path is reported as "can't be read".
 - **Not tested**: a file without read permission. The container runs as root, which can read any file. (Test added later; see below.)
 - **Status**: no items ticked; the reader is one piece of the import core.
-- **Commits**: `e165586` to `be58424` on branch `part-03-csv-reader`, merged into `main`.
-- **Updated AI agent's old testing suite to updated version**: at the user's request, AI switched Part 2's tests (`DbConfigTest`, `ConnectionFactoryTest`) from the soft-deprecated `expectExceptionMessage()` to `expectExceptionMessageIsOrContains()` (`9e50d10`).
+- **Commits**: `b1f1f37` to `26a45d7` on branch `part-03-csv-reader`, merged into `main`.
+- **Updated AI agent's old testing suite to updated version**: at the user's request, AI switched Part 2's tests (`DbConfigTest`, `ConnectionFactoryTest`) from the soft-deprecated `expectExceptionMessage()` to `expectExceptionMessageIsOrContains()` (`1dcc361`).
 - **Unreadable-file test added**: at the user's request, AI added `testRejectsAFileWithoutReadPermission`. It skips when run as root, as in the normal run, and passes when the suite runs as `www-data`: `docker compose run --rm --user www-data api vendor/bin/phpunit --cache-directory /tmp/phpunit` (50 tests passing). From Git Bash, prefix `MSYS_NO_PATHCONV=1`, or Git Bash turns `/tmp/phpunit` into a Windows path.
 
 ### 2026-12-15 — Session 9: Part 4, normaliser
@@ -194,7 +194,7 @@ _Record each time AI output was wrong and how it was caught._
   - A value that isn't valid UTF-8 throws `InvalidArgumentException`. The CSV reader always yields UTF-8, so this would be a bug, and it isn't a `RuntimeException`: the CLI doesn't turn it into exit 1.
   - Dates aren't normalised here; the validator parses them (Part 5). Applying the functions to a whole record is left to the part that joins the pipeline together.
 - **Status**: no items ticked. The normaliser isn't wired into an import yet, so "Emails normalised; names normalised" can't be shown on stored data until the applier exists.
-- **Commits**: `7d66f50` to `18f07bd` on branch `part-04-normaliser`, merged into `main`.
+- **Commits**: `64d21e1` to `05f1562` on branch `part-04-normaliser`, merged into `main`.
 
 ### 2026-12-15 — Session 10: Part 5, validator and Auckland dates
 - **AI** wrote all of Part 5 and its tests (71 new, 174 in total: 173 pass and 1 skips as root; PSR-12 clean):
@@ -211,7 +211,7 @@ _Record each time AI output was wrong and how it was caught._
   - Only `T` or a space may separate the date and the time (D8), so a lower-case `t` is `bad_date`.
 - **Status**: no items ticked. The validator isn't wired into an import yet.
 - **Environment**: built in a Claude Code cloud session while the user was offline; the walkthrough comes later, as for the earlier parts. The api image there was built from a local copy of `docker/php/Dockerfile` that fetches Debian packages over HTTPS through the session's network proxy and trusts its certificates. The repo's Dockerfile is unchanged. Part branches are merged into the session's branch, `claude/affectionate-mccarthy-ixybje`, which stands in for `main`.
-- **Commits**: `1d6ff8c` to `3ec5b9b` on branch `part-05-validator`, merged into the session branch.
+- **Commits**: `b383213` to `4cf1f70` on branch `part-05-validator`, merged into the session branch.
 
 ### 2026-12-15 — Session 11: Part 6, in-file classifier
 - **User**: Confirmed the reading of D10, decided before this cloud session: the name comes only from the newest row that will actually be applied, so a stale, duplicate or role-conflict row never changes a user's name. Added to D10's row.
@@ -229,7 +229,7 @@ _Record each time AI output was wrong and how it was caught._
   - Timestamps are compared to the microsecond, the precision the validator keeps.
   - `scan()` takes any iterable of validated rows, so the caller decides how the file is read.
 - **Status**: no items ticked. The classifier isn't wired into an import yet.
-- **Commits**: `fc1499f` to `8289cb3` on branch `part-06-in-file-classifier`, merged into the session branch.
+- **Commits**: `249a01a` to `d42ce23` on branch `part-06-in-file-classifier`, merged into the session branch.
 
 ### 2026-12-15 — Session 12: Part 7, diff planner
 - **User**: Decided D26 before this cloud session: a row with a newer `source_updated_at` and otherwise identical fields is `update` / `ok`, and the newer timestamp is stored. (Planned as D23; D23–D25 were already taken.)
@@ -247,7 +247,7 @@ _Record each time AI output was wrong and how it was caught._
   - A `create` lists no changed fields, even when the row wins the name and its user already exists.
   - The enrolment lookup matches `(email, course_code)` pairs with one `(?, ?)` per row: 2,000 parameters for a batch of 1,000, well under PostgreSQL's 65,535.
 - **Status**: no items ticked. Nothing is written to the database yet.
-- **Commits**: `a8c9ca2` to `0b84b67` on branch `part-07-diff-planner`, merged into the session branch.
+- **Commits**: `2a71a15` to `a5bfc44` on branch `part-07-diff-planner`, merged into the session branch.
 
 ### 2026-12-15 — Session 13: Part 8, applier
 - **AI** wrote all of Part 8 and its tests (15 new, 220 in total: 219 pass and 1 skips as root; PSR-12 clean):
@@ -267,7 +267,7 @@ _Record each time AI output was wrong and how it was caught._
   - The users' `source_updated_at` follows the same rule as enrolments, D26 included: a newer timestamp is stored even with the same name. That keeps a user's timestamp at least as new as any of their enrolments', which Session 12's reasoning about the name winner relies on.
   - `updated_at` is `now()`, the start time of the import's transaction, the same for every row it writes.
 - **Status**: ticked the hard requirements on re-importing, concurrent imports, UTC timestamps, normalised emails and names, and never-older writes. The import core isn't shared by the CLI and the API yet, so its deliverable stays open.
-- **Commits**: `599ff7f` to `5fd3c68` on branch `part-08-applier`, merged into the session branch.
+- **Commits**: `e189e83` to `8c27374` on branch `part-08-applier`, merged into the session branch.
 
 ### 2026-12-15 — Session 14: Part 9, CLI `import`
 - **AI** wrote all of Part 9 and its tests (29 new, 249 in total: 248 pass and 1 skips as root; PSR-12 clean):
@@ -289,7 +289,7 @@ _Record each time AI output was wrong and how it was caught._
   - Option values can follow as the next argument or after `=` (`--file data.csv`, `--file=data.csv`), in any order.
   - A database login error names the host and the database user (`password authentication failed for user "sync"`), as `psql` does; the password never appears. Left for the user to confirm.
 - **Status**: ticked the `import` deliverable and the hard requirements on the exact dry-run JSON, `line` numbering and the dry run writing nothing.
-- **Commits**: `f308163` to `e59d029` on branch `part-09-cli-import`, merged into the session branch.
+- **Commits**: `ccb769a` to `a9b4547` on branch `part-09-cli-import`, merged into the session branch.
 
 ### 2026-12-15 — Session 15: Part 10, 200k-row memory proof
 - **AI** wrote all of Part 10: 2 slow tests, left out of the default run, which still has 249 tests (248 pass and 1 skips as root; PSR-12 clean).
@@ -306,13 +306,13 @@ _Record each time AI output was wrong and how it was caught._
 - **Where the memory goes**: nearly all of it to pass 1. The in-file classifier's two maps (`email\0course\0role` → first timestamp, `email\0course` → first line) take about 240 bytes per distinct row once PHP's per-entry overhead is counted: 46 MiB for 200,000 rows, measured separately. That is the whole peak. After pass 1 only the outcome string is kept, one byte per line (0.3 MiB). Pass 2 holds one batch of 1,000 rows, and the output is streamed.
 - **At 2 million rows**: the maps would need about 420 MiB (measured). A 2-million-row import stopped after 13 s, in pass 1 (`InFileClassifier.php` line 88), with `Allowed memory size of 134217728 bytes exhausted`. The exit code was 255 and nothing was written. PHP prints that fatal error on stdout. Going that far would need pass 1's maps out of PHP's memory: for example, COPY the keys into a temporary table and let PostgreSQL group them, or sort them on disk.
 - **Memory problems found**: none, so nothing was changed in `src/`.
-- **Found, not fixed (outside this part; left for the user)**: in one run the import took 166 s instead of 20 s. Measured cause: every enrolment insert runs PostgreSQL's foreign-key check (`SELECT 1 FROM users WHERE id = $1`), whose plan is cached for the session. If the stored statistics say `users` is tiny (after autovacuum has analysed a small table, for example once a file of more than about 50 rows has been imported), the cached plan is a sequential scan. Inside one import's transaction the table then grows to 45,000 users, and every check scans all of them. Reproduced: import the sample, `ANALYZE`, then import the 200,000-row file: 163 s. In psql, 5,000 inserts against 50,000 users take 8.9 s with that plan, 58 ms with `SET LOCAL plan_cache_mode = force_custom_plan` in the transaction, and 29 ms on a never-analysed table. A fresh database isn't affected. **Fixed in Session 21** (`6a5b5ca`, `da64319`).
+- **Found, not fixed (outside this part; left for the user)**: in one run the import took 166 s instead of 20 s. Measured cause: every enrolment insert runs PostgreSQL's foreign-key check (`SELECT 1 FROM users WHERE id = $1`), whose plan is cached for the session. If the stored statistics say `users` is tiny (after autovacuum has analysed a small table, for example once a file of more than about 50 rows has been imported), the cached plan is a sequential scan. Inside one import's transaction the table then grows to 45,000 users, and every check scans all of them. Reproduced: import the sample, `ANALYZE`, then import the 200,000-row file: 163 s. In psql, 5,000 inserts against 50,000 users take 8.9 s with that plan, 58 ms with `SET LOCAL plan_cache_mode = force_custom_plan` in the transaction, and 29 ms on a never-analysed table. A fresh database isn't affected. **Fixed in Session 21** (`195e750`, `92d95bc`).
 - **Choices not spelled out in the plan**:
   - The generator lives in `tests/Slow`, as a test fixture. Seeded, so every run tests the same file.
   - The tests run the real command in its own process, so PHPUnit's own memory doesn't count, and they report `memory_get_peak_usage(true)`, the figure `memory_limit` is checked against.
   - The group is left out of the default run because it takes 35 s or more.
 - **Status**: ticked the hard requirement on the 200,000-row file under `memory_limit=128M`.
-- **Commits**: `fb21aaf` to `cf6138d` on branch `part-10-memory-proof`, merged into the session branch.
+- **Commits**: `d2286d3` to `4d9b2bd` on branch `part-10-memory-proof`, merged into the session branch.
 
 ### 2026-12-15 — Session 16: Part 11, HTTP API
 - **AI** wrote all of Part 11 and its tests (52 new, 301 in total: 300 pass and 1 skips as root; PSR-12 clean):
@@ -342,7 +342,7 @@ _Record each time AI output was wrong and how it was caught._
   - The built-in server's default time limit is 30 seconds, unlike the CLI's none, so compose sets `max_execution_time=0`. It also sets `display_errors=0` and `log_errors=1`, so PHP's own errors go to the server log, never into a response. `init: true` lets the server stop at once: as process 1 it ignored the stop signal, and every stop waited 10 seconds.
   - Some browsers send the whole path of an uploaded file, so only its base name is kept.
 - **Status**: ticked the HTTP API deliverable, and the import core, now shared by the CLI and the API (the UI goes through the API; the optional MCP server was skipped).
-- **Commits**: `d2a0c2b` to `c512ce0` on branch `part-11-http-api`, merged into the session branch.
+- **Commits**: `3d778c1` to `ffad29a` on branch `part-11-http-api`, merged into the session branch.
 
 ### 2026-12-15 — Session 17: Part 12, web scaffold and API client
 - **User**: Approved D27 when the AI asked: the three npm packages outside the approved list.
@@ -368,7 +368,7 @@ _Record each time AI output was wrong and how it was caught._
   - `getRows()` always sends all three parameters, an empty filter as an empty value, as in the plan's `?action=&reason=&page=`.
   - The web service keeps `node_modules` in a volume of its own. Otherwise `npm ci` in the Linux container would write Linux builds of native packages into the host's checkout, and rewrite that folder on every start. With the services up, the web tests run with `docker compose run --rm web npm test`.
 - **Status**: ticked `docker compose up` starting everything: db, api and web.
-- **Commits**: `fd982f5` to `b8ec215` on branch `part-12-web-scaffold`, merged into the session branch.
+- **Commits**: `8e4ea52` to `f88f0da` on branch `part-12-web-scaffold`, merged into the session branch.
 
 ### 2026-12-15 — Session 18: Part 13, upload and preview screen
 - **AI** wrote all of Part 13 and its tests (10 new web tests, 21 in total; the PHP suite is unchanged at 301):
@@ -395,7 +395,7 @@ _Record each time AI output was wrong and how it was caught._
   - Dates aren't in the table, to keep it narrow; the API returns them.
   - Testing Library's `jest-dom` matchers and `user-event` aren't on the approved list, so the tests use plain assertions and `fireEvent`.
 - **Status**: nothing ticked yet. The web UI and the UI tests are complete after Part 14.
-- **Commits**: `4204ea6` to `fb9ad39` on branch `part-13-upload-preview`, merged into the session branch.
+- **Commits**: `e9f7a37` to `5ce8c33` on branch `part-13-upload-preview`, merged into the session branch.
 
 ### 2026-12-15 — Session 19: Part 14, apply, result and rejects download
 - **AI** wrote all of Part 14 and its tests (6 new web tests, 27 in total; the PHP suite is unchanged at 301):
@@ -419,7 +419,7 @@ _Record each time AI output was wrong and how it was caught._
   - There's no confirmation step before applying: the preview is the check, and the plan hash guards against anything changing after it.
   - The result shows the Applier's own counts, which match the preview's whenever the hash matches.
 - **Status**: ticked the web UI deliverable (upload, preview with filters, apply, result, rejects.csv), and automated tests for PHP and the UI.
-- **Commits**: `6ecc06e` on branch `part-14-apply-result`, merged into the session branch.
+- **Commits**: `af41051` on branch `part-14-apply-result`, merged into the session branch.
 
 ### 2026-12-15 — Session 20: Part 15, README, DECISIONS and AI_USAGE
 - **AI** drafted the three documents from this log and the code. They are first drafts, for the user to edit and check against the code:
@@ -435,25 +435,25 @@ _Record each time AI output was wrong and how it was caught._
     - a Building section and a Documentation note;
     - a second AI correction from the corrections log: the sample file's line endings.
 - **Checked**: every command in the README was run as written, and its example outputs are copied from those runs. The checks: `composer install`, `create-schema`, the sample's dry run (JSON and text), the usage error, a preview through `curl`, PHPUnit (301 tests: 300 pass, 1 skips as root), the slow group (2 pass, 35 s), PHP_CodeSniffer, the web tests (27 pass) and the web build. The anchor links between the documents resolve.
-- **Found, not fixed (outside this part; left for the user)**: run as `www-data`, the full PHP suite now has one failure, `BuiltInServerTest` (see the AI corrections log). Making the preview folder configurable, or giving the test its own, would fix it. The README's `www-data` command runs only `CsvReaderTest`, the file with the test it exists for (26 tests pass). **Fixed in Session 21** (`38fcab8`).
-- **Brief wording**: the brief PDF wasn't available in this session. DECISIONS.md's "Brief" lines paraphrase this log and the starter files, without quotation marks, and need checking against the PDF. **Checked against the PDF in Session 21** (`5e13f1d`).
+- **Found, not fixed (outside this part; left for the user)**: run as `www-data`, the full PHP suite now has one failure, `BuiltInServerTest` (see the AI corrections log). Making the preview folder configurable, or giving the test its own, would fix it. The README's `www-data` command runs only `CsvReaderTest`, the file with the test it exists for (26 tests pass). **Fixed in Session 21** (`f4aa380`).
+- **Brief wording**: the brief PDF wasn't available in this session. DECISIONS.md's "Brief" lines paraphrase this log and the starter files, without quotation marks, and need checking against the PDF. **Checked against the PDF in Session 21** (`ad9fbfd`).
 - **Status**: ticked README.md, DECISIONS.md and AI_USAGE.md as first drafts, and the optional MCP server as skipped.
-- **Commits**: `48f9487` to `64108f8` on branch `part-15-docs`, merged into the session branch.
+- **Commits**: `cb689a8` to `d7f4fd6` on branch `part-15-docs`, merged into the session branch.
 
 ### 2026-12-15 — Session 21: Review against the brief, and fixes
-- **AI**: Fast-forwarded `main` to the cloud session's branch (`77ae851`), then reviewed the whole project against the brief PDF: what could fail grading, where the documents didn't match the PDF, and what an interviewer is likely to ask. **User** chose what to fix.
+- **AI**: Fast-forwarded `main` to the cloud session's branch (`dc4baf4`), then reviewed the whole project against the brief PDF: what could fail grading, where the documents didn't match the PDF, and what an interviewer is likely to ask. **User** chose what to fix.
 - **AI** fixed, one commit each:
-  - `docker compose up` on a fresh clone: the api service's entrypoint runs `composer install` when `vendor/autoload.php` is missing, so `up`, and `docker compose run` before it, work straight away. Checked with `vendor/` moved aside: a dry run installed it and printed only the JSON (`d8763cf`).
-  - Rows that stop before trailing columns that aren't required are valid; more fields than the header, or too few to reach a required column, are still `missing_field`. D16 revised (`6362872`).
-  - `PREVIEW_DIR` sets where the API stores previews, so `BuiltInServerTest` uses a temporary folder and the whole suite passes as `www-data` (`38fcab8`).
+  - `docker compose up` on a fresh clone: the api service's entrypoint runs `composer install` when `vendor/autoload.php` is missing, so `up`, and `docker compose run` before it, work straight away. Checked with `vendor/` moved aside: a dry run installed it and printed only the JSON (`035108f`).
+  - Rows that stop before trailing columns that aren't required are valid; more fields than the header, or too few to reach a required column, are still `missing_field`. D16 revised (`41784a1`).
+  - `PREVIEW_DIR` sets where the API stores previews, so `BuiltInServerTest` uses a temporary folder and the whole suite passes as `www-data` (`f4aa380`).
   - Import speed, measured locally with the 200,000-row file in `sync_test`:
-    - Sample imported, then `ANALYZE`, then the large file: 509 s. `SET LOCAL plan_cache_mode = force_custom_plan` in the import's transaction: 30 s (`6a5b5ca`).
-    - An `ANALYZE` while the large import is running: still many minutes, with the enrolment lookup's `(email, course_code) IN (...)` list as the running query. The lookup now joins the batch's pairs as a `VALUES` table: 32 s (`da64319`).
+    - Sample imported, then `ANALYZE`, then the large file: 509 s. `SET LOCAL plan_cache_mode = force_custom_plan` in the import's transaction: 30 s (`195e750`).
+    - An `ANALYZE` while the large import is running: still many minutes, with the enrolment lookup's `(email, course_code) IN (...)` list as the running query. The lookup now joins the batch's pairs as a `VALUES` table: 32 s (`92d95bc`).
     - Without any `ANALYZE`: 34 s.
-  - A dry run before `create-schema` compares the file with an empty database and writes nothing; an import without the tables still asks for `create-schema`. D22 updated (`f330a89`).
-  - DECISIONS.md's "Brief" lines checked against the PDF and quoted where the wording matters. D4 and D19 are listed as departures from the brief's wording, and D19 notes that a newer repeated row in rejects.csv becomes an update if the file is imported again (`5e13f1d`).
-  - Comments that explained PHP itself, rather than this code, removed (`5922535`).
-  - The hidden instructions are described without their fixed values; the brief's is in tiny white text (`43fb735`).
+  - A dry run before `create-schema` compares the file with an empty database and writes nothing; an import without the tables still asks for `create-schema`. D22 updated (`61c94db`).
+  - DECISIONS.md's "Brief" lines checked against the PDF and quoted where the wording matters. D4 and D19 are listed as departures from the brief's wording, and D19 notes that a newer repeated row in rejects.csv becomes an update if the file is imported again (`ad9fbfd`).
+  - Comments that explained PHP itself, rather than this code, removed (`4f04012`).
+  - The hidden instructions are described without their fixed values; the brief's is in tiny white text (`d62dc0c`).
 - **Checked**: `docs/CONVENTIONS.md`: PSR-12 over `src`, `tests`, `bin/sync` and `public`; `strict_types` in every PHP file; PHP's globals read only in `public/index.php` and `Request::fromGlobals()`; TypeScript `strict` on, and no `any`. PHPUnit: 304 tests (303 pass, 1 skips as root), all 304 pass as `www-data`; the slow group passes (2 tests).
 - **Status**: ticked "Code follows `docs/CONVENTIONS.md`".
-- **Commits**: `d8763cf` onwards on branch `review-fixes`.
+- **Commits**: `035108f` onwards on branch `review-fixes`.
