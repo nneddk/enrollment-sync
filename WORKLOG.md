@@ -457,3 +457,10 @@ _Record each time AI output was wrong and how it was caught._
 - **Checked**: `docs/CONVENTIONS.md`: PSR-12 over `src`, `tests`, `bin/sync` and `public`; `strict_types` in every PHP file; PHP's globals read only in `public/index.php` and `Request::fromGlobals()`; TypeScript `strict` on, and no `any`. PHPUnit: 304 tests (303 pass, 1 skips as root), all 304 pass as `www-data`; the slow group passes (2 tests).
 - **Status**: ticked "Code follows `docs/CONVENTIONS.md`".
 - **Commits**: `035108f` onwards on branch `review-fixes`.
+
+### 2026-12-16 — Session 22: Commit messages reworded
+- **User**: Rewrote the messages of all 137 commits up to Session 21 (Parts 1–15, their merges and the review fixes) in a file outside the repository.
+- **AI**: Checked each new message against its commit's diff and `docs/CONVENTIONS.md`, then applied them with `git filter-branch --msg-filter` over `main` and `review-fixes`. Unlike `git rebase`, it keeps the committer dates. Compared commit for commit with a backup branch, every tree, author, committer and date is unchanged; only the messages, and so the hashes, changed.
+- **AI**: Replaced the 42 old hashes quoted in WORKLOG.md, DECISIONS.md and AI_USAGE.md (65 places) with the new ones (`8272295`). README.md quoted none. Earlier versions of these files, in the history, keep the old hashes.
+- **Next**: merge `review-fixes` into `main`. GitHub's `main` still holds Parts 1–4 under their old hashes, so publishing needs a force push.
+- **Commits**: `8272295` and this entry, on branch `review-fixes`.
